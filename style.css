@@ -19,3 +19,5 @@ main{--tile:clamp(34px,calc((100vw - 76px)/7),48px)}
 .palette-setting{margin-top:7px}
 #gallery-loading{position:sticky;top:8px;z-index:5;background:#fffcf6;border:1px solid var(--border);border-radius:8px;text-align:center;padding:10px;color:var(--ink)}
 #haptic-status{display:block;letter-spacing:0;font-size:12px;margin:4px 0 0 22px}
+
+.gallery-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;margin:8px 0}.gallery-filter select,#gallery-jump{min-height:36px;font-size:12px;padding:4px 8px}#gallery-jump{max-width:70px}.gallery-nav{gap:4px}
