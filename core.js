@@ -232,3 +232,114 @@ export function challenge(l, intensity) {
     }
     return best;
 }
+// Keep colors alternating in each visible queue. Try releasing a bounded
+// number of later, different-color boxes when the current sequence forces a
+// repetition. Verify each candidate with the same engine; never recolor cells
+// or turn a long run into a single huge container.
+export function diversifyQueues(l) {
+    const cursor = l.queues.map(() => 0), steps = l.solution.map(col => l.queues[col][cursor[col]++]);
+    const maxBox = 2 * Math.max(...steps.map(b => b.n)), preferred = new Map(steps.map((b, i) => [b.id, l.solution[i]]));
+    function arrange(lookahead, merge = false) {
+        const queues = l.queues.map(() => []), solution = [], heads = new Set(), remaining = steps.slice(), s = lookahead ? state(l) : null;
+        // A single temporary queue feeds the chosen boxes into the actual engine.
+        if (s)
+            s.queues = [[]];
+        while (remaining.length) {
+            let index = 0, box = remaining[0], tails = queues.map(q => q[q.length - 1]?.color), nonmatching = queues.map((_, i) => i).filter(i => tails[i] !== box.color);
+            if (s && !nonmatching.length && s.active.length < s.slots - 1) {
+                let next = -1, bestScore = -Infinity;
+                const tried = new Set();
+                for (let i = 1; i < remaining.length && i <= lookahead && tried.size < 5; i++) {
+                    const b = remaining[i];
+                    if (b.color === box.color || tried.has(b.color))
+                        continue;
+                    tried.add(b.color);
+                    const trial = clone(s);
+                    trial.queues = [[{ ...b }]];
+                    const out = move(trial, 0), rank = (trial.active.some(a => a.id === b.id) ? 0 : 1000) + out.length - 50 * trial.active.length;
+                    if (rank > bestScore) {
+                        next = i;
+                        bestScore = rank;
+                    }
+                }
+                if (next >= 0) {
+                    index = next;
+                    box = remaining[index];
+                    nonmatching = queues.map((_, i) => i).filter(i => tails[i] !== box.color);
+                }
+            }
+            const last = solution[solution.length - 1], tail = last === undefined ? undefined : queues[last][queues[last].length - 1];
+            if (merge && !nonmatching.length && tail?.color === box.color && tail.n + box.n <= maxBox) {
+                tail.n += box.n;
+                remaining.splice(index, 1);
+                if (s) {
+                    s.queues[0].push({ ...box });
+                    move(s, 0);
+                }
+                continue;
+            }
+            const choices = nonmatching.length ? nonmatching : queues.map((_, i) => i);
+            const streak = (i) => { const q = queues[i]; let n = 0; for (let j = q.length - 1; j >= 0 && q[j].color === box.color; j--)
+                n++; return n; };
+            choices.sort((a, b) => { const rank = (i) => { const q = queues[i], tail = tails[i]; return (q.length === 0 ? (heads.has(box.color) ? 100 : -100) : 0) + (tail !== undefined && tails.filter(c => c === tail).length > 1 ? -20 : 0) + q.length; }; return streak(a) - streak(b) || Number(b === preferred.get(box.id)) - Number(a === preferred.get(box.id)) || rank(a) - rank(b) || a - b; });
+            const dest = choices[0];
+            if (!queues[dest].length)
+                heads.add(box.color);
+            queues[dest].push({ ...box });
+            solution.push(dest);
+            remaining.splice(index, 1);
+            if (s) {
+                s.queues[0].push({ ...box });
+                move(s, 0);
+            }
+        }
+        return { ...l, queues, solution };
+    }
+    function score(x) { let repeats = 0, long = 0; for (const q of x.queues) {
+        let run = 0, last = -1;
+        for (const b of q) {
+            run = b.color === last ? run + 1 : 1;
+            last = b.color;
+            if (run > 1)
+                repeats++;
+            if (run > 2)
+                long++;
+        }
+    } return long * steps.length + repeats; }
+    let best = arrange(0), repeats = score(best);
+    for (const [n, merge] of [[24, false], [0, true], [64, true]]) {
+        if (!repeats)
+            break;
+        try {
+            const candidate = arrange(n, merge), value = score(candidate);
+            if (value < repeats) {
+                verify(candidate);
+                best = candidate;
+                repeats = value;
+            }
+        }
+        catch { }
+    }
+    // Try one final bounded compaction of adjacent equal-color boxes in the
+    // same column (not necessarily consecutive in the global release order).
+    // Limit size, preserve color totals, and discard if the replay fails.
+    if (repeats) {
+        const queues = best.queues.map(q => q.map(b => ({ ...b }))), removed = new Set();
+        for (const q of queues)
+            for (let i = 1; i < q.length; i++) {
+                if (q[i - 1].color === q[i].color && q[i - 1].n + q[i].n <= maxBox) {
+                    q[i - 1].n += q[i].n;
+                    removed.add(q[i].id);
+                    q.splice(i--, 1);
+                }
+            }
+        const cur = best.queues.map(() => 0), solution = best.solution.filter(col => !removed.has(best.queues[col][cur[col]++].id)), candidate = { ...best, queues, solution };
+        if (score(candidate) < repeats)
+            try {
+                verify(candidate);
+                best = candidate;
+            }
+            catch { }
+    }
+    return best;
+}
