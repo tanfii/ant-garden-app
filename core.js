@@ -85,8 +85,8 @@ class Frontier {
         this.next[prev] = this.next[i]; this.s.board[i] = -1; this.s.left--; this.adjacent(i); this.drain(); if (this.distance)
         this.drainDistance([i]); return i; }
 }
-export function move(s, col) { if (!Number.isInteger(col) || !s.queues[col]?.length || s.active.length >= s.slots || !s.left)
-    throw Error('illegal move'); s.active.push(s.queues[col].shift()); const f = new Frontier(s), out = []; let changed = true; while (changed) {
+function applyMove(s, col, frontier) { if (!Number.isInteger(col) || !s.queues[col]?.length || s.active.length >= s.slots || !s.left)
+    throw Error('illegal move'); s.active.push(s.queues[col].shift()); const f = frontier ?? new Frontier(s), out = []; let changed = true; while (changed) {
     changed = false;
     for (let k = 0; k < s.active.length; k++) {
         const b = s.active[k], i = f.take(b.color);
@@ -100,6 +100,7 @@ export function move(s, col) { if (!Number.isInteger(col) || !s.queues[col]?.len
         }
     }
 } return out; }
+export function move(s, col) { return applyMove(s, col); }
 export function legal(s) { return !s.left || s.active.length >= s.slots ? [] : s.queues.flatMap((q, i) => q.length ? [i] : []); }
 export function won(s) { return s.left === 0 && !s.active.length && s.queues.every(q => !q.length); }
 export function verify(l) { if ((l.rules !== 1 && l.rules !== 2) || !Number.isInteger(l.w) || !Number.isInteger(l.h) || l.w < 1 || l.h < 1 || l.w > 128 || l.h > 128 || l.board.length !== l.w * l.h || l.pixels.length !== l.board.length || l.palette.length < 1 || l.palette.length > 255 || !Number.isInteger(l.slots) || l.slots < 1 || l.slots > 7 || !l.queues.length || l.queues.length > 8)
@@ -117,8 +118,8 @@ export function verify(l) { if ((l.rules !== 1 && l.rules !== 2) || !Number.isIn
         counts[b.color] -= b.n;
         total++;
     } if (counts.some(n => n !== 0) || l.solution.length !== total)
-    throw Error('imbalance'); const s = state(l); for (const col of l.solution)
-    move(s, col); if (!won(s))
+    throw Error('imbalance'); const s = state(l), f = s.rules === 2 ? new Frontier(s) : undefined; for (const col of l.solution)
+    applyMove(s, col, f); if (!won(s))
     throw Error('no certified solution'); return true; }
 export function generate(w, h, board, pixels, palette, seed = 1, columns = 4, slots = 5, batch = 32, rules = 1) {
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > 128 || h > 128 || board.length !== w * h || pixels.length !== board.length || !palette.length || palette.length > 255 || board.some(c => c < -1 || c >= palette.length) || !board.some(c => c >= 0) || !Number.isInteger(columns) || columns < 1 || columns > 8 || !Number.isInteger(slots) || slots < 1 || slots > 7 || !Number.isInteger(batch) || batch < 1)
@@ -203,9 +204,9 @@ export function challenge(l, intensity) {
     const cursor = l.queues.map(() => 0), steps = l.solution.map(col => ({ col, box: l.queues[col][cursor[col]++] })), r = rng(l.seed ^ 0x9e3779b9), limit = Math.min(steps.length, 20), window = Math.min(steps.length, 48);
     function build(a) { const queues = l.queues.map(() => []); for (const { col, box } of a)
         queues[col].push(box); return { ...l, queues, solution: a.map(x => x.col) }; }
-    function score(x) { const s = state(x); let waits = 0, pressure = 0; try {
+    function score(x) { const s = state(x), f = s.rules === 2 ? new Frontier(s) : undefined; let waits = 0, pressure = 0; try {
         for (const col of x.solution.slice(0, limit)) {
-            move(s, col);
+            applyMove(s, col, f);
             waits += s.active.length;
             pressure = Math.max(pressure, s.active.length);
         }
@@ -242,6 +243,7 @@ export function diversifyQueues(l) {
     function arrange(lookahead, merge = false) {
         const queues = l.queues.map(() => []), solution = [], heads = new Set(), remaining = steps.slice(), s = lookahead ? state(l) : null;
         // A single temporary queue feeds the chosen boxes into the actual engine.
+        const f = s?.rules === 2 ? new Frontier(s) : undefined;
         if (s)
             s.queues = [[]];
         while (remaining.length) {
@@ -274,7 +276,7 @@ export function diversifyQueues(l) {
                 remaining.splice(index, 1);
                 if (s) {
                     s.queues[0].push({ ...box });
-                    move(s, 0);
+                    applyMove(s, 0, f);
                 }
                 continue;
             }
@@ -290,7 +292,7 @@ export function diversifyQueues(l) {
             remaining.splice(index, 1);
             if (s) {
                 s.queues[0].push({ ...box });
-                move(s, 0);
+                applyMove(s, 0, f);
             }
         }
         return { ...l, queues, solution };
