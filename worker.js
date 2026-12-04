@@ -28,10 +28,34 @@ function coherent(q,w,h,builtIn){if(!q.styleSettings.palette||q.styleSettings.mo
  function adjacent(i,fn){if(i%w)fn(i-1);if(i%w<w-1)fn(i+1);if(i>=w)fn(i-w);if(i<n-w)fn(i+w);}
  for(let i=0;i<n;i++){if(b[i]<0)continue;counts[b[i]]++;total++;if(labels[i]>=0)continue;const id=regions.length,color=b[i];let tail=1;work[0]=i;labels[i]=id;for(let j=0;j<tail;j++)adjacent(work[j],k=>{if(labels[k]<0&&b[k]===color){labels[k]=id;work[tail++]=k;}});regions.push({color,size:tail,cells:tail<=limit?Array.from(work.subarray(0,tail)):null});}
  const ceiling=builtIn?Math.floor(total*Math.max(.45,dominant(q))):total;for(const r of regions){if(!r.cells||counts[r.color]<=r.size)continue;const edges=new Map();for(const i of r.cells)adjacent(i,k=>{const id=labels[k];if(id>=0&&regions[id].size>limit&&b[k]!==r.color)edges.set(b[k],(edges.get(b[k])||0)+1);});let best=-1,score=-Infinity;for(const [color,edge] of edges){if(counts[color]+r.size>ceiling)continue;const v=edge/(.035+dist(labs[r.color],labs[color]));if(v>score){best=color;score=v;}}if(best<0)continue;for(const i of r.cells){b[i]=best;q.pixels[i]=q.palette[best];}counts[r.color]-=r.size;counts[best]+=r.size;}return q;}
+// Keep the already-selected game groups and their geometry. Increase chroma
+// and tonal separation, without collapsing a pair into indistinguishable RGB.
+function cleanGamePalette(q){
+ const original=q.palette,proposed=original.map(c=>{
+  const r=(c>>16)/255,g=(c>>8&255)/255,b=(c&255)/255,m=Math.max(r,g,b),lo=Math.min(r,g,b),d=m-lo;
+  let h=0;if(d){h=m===r?(g-b)/d:m===g?2+(b-r)/d:4+(r-g)/d;if(h<0)h+=6;}
+  let s=m?d/m:0,v=m;
+  if(m<.46){v=m*.78;s=Math.min(.85,s*1.12+.05);}
+  else if(m>.88&&s<.30){v=Math.min(1,m+.045);s*=.72;}
+  else if(s>.18){s=Math.min(.96,s+(1-s)*.46);v=Math.min(1,m+(1-m)*.32);}
+  const c0=v*s,x=c0*(1-Math.abs(h%2-1)),z=v-c0,arr=h<1?[c0,x,0]:h<2?[x,c0,0]:h<3?[0,c0,x]:h<4?[0,x,c0]:h<5?[x,0,c0]:[c0,0,x];
+  return arr.reduce((a,f)=>a*256+Math.round((f+z)*255),0);
+ });
+ const metric=c=>lab(c>>16,c>>8&255,c&255),old=original.map(metric);
+ let palette=original;
+ for(const amount of [1,.85,.7,.5,.3,.15]){
+  const cand=original.map((c,i)=>[16,8,0].reduce((a,k)=>a*256+Math.round(((c>>k)&255)*(1-amount)+((proposed[i]>>k)&255)*amount),0)),labs=cand.map(metric);
+  if(new Set(cand).size!==cand.length)continue;
+  let valid=true;for(let i=0;i<labs.length&&valid;i++)for(let j=0;j<i;j++)if(dist(labs[i],labs[j])+1e-8<dist(old[i],old[j])*.72){valid=false;break;}
+  if(valid){palette=cand;break;}
+ }
+ const pixels=q.pixels.slice();for(let i=0;i<q.board.length;i++)if(q.board[i]>=0)pixels[i]=palette[q.board[i]];
+ return {...q,palette,pixels};
+}
 // A native drawing has an explicit pixel grid and authored colors. Keep its mask
 // and spatial layout; only merge source colors when the player asks for fewer.
 function nativePicture(w,h,data,style){const config=styleConfig(style),board=new Int16Array(w*h).fill(-1),pixels=new Uint32Array(w*h),palette=[],mapping=new Map();for(let i=0;i<board.length;i++){const j=i*4;if(data[j+3]<90)continue;const c=data[j]<<16|data[j+1]<<8|data[j+2];if(!mapping.has(c)){mapping.set(c,palette.length);palette.push(c);}board[i]=mapping.get(c);pixels[i]=c;}if(!palette.length)throw Error('Картинка пустая');let q={board,pixels,palette,styleSettings:config};if(config.palette!=='rich'){q=reducePalette(q,true);}if(dominant(q)>.5)throw Error('Слишком много одного цвета. Выбери более богатую палитру.');return q;}
-function balancedQuantize(w,h,data,k,seed,style,sourceArt,builtIn,nativePrepared=false){if(nativePrepared&&style?.mode==='game')return nativePicture(w,h,data,style);const make=n=>coherent(reducePalette(quantize(w,h,data,n,seed,style,sourceArt),builtIn),w,h,builtIn);let q=make(k);if(!builtIn||dominant(q)<=.45)return q;if(!sourceArt||q.styleSettings.mode!=='game')for(const extra of [4,8]){const next=make(Math.min(20,k+extra));if(dominant(next)<dominant(q))q=next;if(dominant(q)<=.45)break;}if(dominant(q)>.5)throw Error('Слишком много одного цвета. Выбери более богатую палитру или другую стилистику.');return q;}
+function balancedQuantize(w,h,data,k,seed,style,sourceArt,builtIn,nativePrepared=false){if(nativePrepared&&style?.mode==='game')return cleanGamePalette(nativePicture(w,h,data,style));const make=n=>coherent(reducePalette(quantize(w,h,data,n,seed,style,sourceArt),builtIn),w,h,builtIn);let q=make(k);if(!builtIn||dominant(q)<=.45)return q;if(!sourceArt||q.styleSettings.mode!=='game')for(const extra of [4,8]){const next=make(Math.min(20,k+extra));if(dominant(next)<dominant(q))q=next;if(dominant(q)<=.45)break;}if(dominant(q)>.5)throw Error('Слишком много одного цвета. Выбери более богатую палитру или другую стилистику.');return q;}
 function queueQuality(l){let repeats=0,long=0;for(const q of l.queues){let run=0,last=-1;for(const b of q){run=b.color===last?run+1:1;last=b.color;if(run>1)repeats++;if(run>2)long++;}}return {long,repeats};}
 // A strategic label is earned by a witnessed, legal losing sequence, not a heuristic score.
 function losingSequence(l){const r=rng(l.seed^0x7f4a7c15);for(let policy=0;policy<5;policy++){const s=state(l),path=[];for(let i=0;i<Math.min(60,l.solution.length);i++){const choices=legal(s);if(!choices.length)break;let col=choices[0];if(policy===1)col=choices[choices.length-1];else if(policy===2)col=choices[Math.floor(r()*choices.length)];else if(policy===3)col=choices.reduce((a,b)=>s.queues[a][0].n>=s.queues[b][0].n?a:b);else if(policy===4){let best=Infinity;for(const c of choices){const t=clone(s),removed=move(t,c).length,v=removed-t.active.length*100;if(v<best){best=v;col=c;}}}move(s,col);path.push(col);}if(!won(s)&&!legal(s).length&&s.left>0)return path;}return null;}
