@@ -1,9 +1,11 @@
 import {drawPixelArt} from './pixel-art.js';
 import {bonusNames,bonusComplexity,drawBonusArt} from './bonus-art.js';
 import {nativeNames,nativeSizes,nativeComplexity,drawNativeArt} from './native-art.js';
+import {curatedNames,curatedSizes,curatedComplexity,drawCuratedArt} from './curated-art.js';
 export const archiveCount=18+bonusNames.length;
-export const artNames=['Пионы','Лесная лиса','Горное озеро','Бабочка','Клубничный торт','Карпы кои','Сова под луной','Космическая ракета','Морская черепаха','Мороженое','Красная панда','Сакура','Лимонад','Рыжий кот','Ирисы','Домик у озера','Зимородок','Морские сокровища',...bonusNames,...nativeNames];
-export const artComplexity=[...Array(18).fill('original'),...bonusComplexity,...nativeComplexity];
-export const artSizes=[...Array(18).fill(96),...Array(bonusNames.length).fill(64),...nativeSizes];
-export function paint(canvas,index){canvas.dataset.builtIn='1';canvas.dataset.nativePrepared=index>=archiveCount?'1':'0';canvas.dataset.strategic=index>=archiveCount&&(index-archiveCount<147?((index-archiveCount===19)||((index-archiveCount)%2===0&&index-archiveCount!==20)):(index-archiveCount-147)%4<2)?'1':'0';canvas.dataset.nativeSize=String(artSizes[index]);if(!(index<18?drawPixelArt(canvas,index):index<archiveCount?drawBonusArt(canvas,index-18):drawNativeArt(canvas,index-archiveCount)))throw Error('Unknown artwork');}
+export const curatedStart=archiveCount+nativeNames.length;
+export const artNames=['Пионы','Лесная лиса','Горное озеро','Бабочка','Клубничный торт','Карпы кои','Сова под луной','Космическая ракета','Морская черепаха','Мороженое','Красная панда','Сакура','Лимонад','Рыжий кот','Ирисы','Домик у озера','Зимородок','Морские сокровища',...bonusNames,...nativeNames,...curatedNames];
+export const artComplexity=[...Array(18).fill('original'),...bonusComplexity,...nativeComplexity,...curatedComplexity];
+export const artSizes=[...Array(18).fill(96),...Array(bonusNames.length).fill(64),...nativeSizes,...curatedSizes];
+export function paint(canvas,index){canvas.dataset.builtIn='1';canvas.dataset.nativePrepared=index>=archiveCount?'1':'0';canvas.dataset.curated=index>=curatedStart?'1':'0';canvas.dataset.strategic=index>=curatedStart?( (index-curatedStart)%16%2===0?'1':'0'):index>=archiveCount&&(index-archiveCount<147?((index-archiveCount===19)||((index-archiveCount)%2===0&&index-archiveCount!==20)):(index-archiveCount-147)%4<2)?'1':'0';canvas.dataset.nativeSize=String(artSizes[index]);if(!(index<18?drawPixelArt(canvas,index):index<archiveCount?drawBonusArt(canvas,index-18):index<curatedStart?drawNativeArt(canvas,index-archiveCount):drawCuratedArt(canvas,index-curatedStart)))throw Error('Unknown artwork');}
 export function sample(source,size){const scale=Math.min(size/source.width,size/source.height),w=Math.max(1,Math.round(source.width*scale)),h=Math.max(1,Math.round(source.height*scale));const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=!source.dataset?.pixelArt;ctx.drawImage(source,0,0,w,h);const data=ctx.getImageData(0,0,w,h).data;c.width=c.height=1;return {w,h,data};}
