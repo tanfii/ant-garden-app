@@ -15,10 +15,12 @@ export function exposureMap(board,w,h,ready,now){const n=w*h,times=new Float64Ar
  return {times,removed(i,pick){if(!Number.isFinite(times[i])||pick<times[i])throw Error('Pickup before access');board[i]=-1;ready.set(i,pick);push(i,Math.max(times[i],pick));drain();}};
 }
 // Independent parties can leave immediately; only spatial dependencies and
-// the individual party's capacity/spacing limit its pickups. All blocks count.
+// individual travel spacing limit pickups. All blocks count. No fixed-size waves.
 export function appendMotion(m,selected,out,before,now,speed,cap,routeTo,w,h){const slot=freeSlot(m);if(slot<0)throw Error('No visual slot');m.boxes[slot]={...selected};const arrive=now+560/speed;m.transfers.push({id:selected.id,slot,arrive});const counts=new Map(),seen=new Map(),travels=new Map(),starts=new Map(),picks=new Map();for(const p of out)counts.set(p.id,(counts.get(p.id)||0)+1);for(const a of m.ants)starts.set(a.id,Math.max(starts.get(a.id)??-Infinity,a.start));for(const e of m.events)picks.set(e.id,Math.max(picks.get(e.id)??-Infinity,e.pick));const positions=new Map(m.boxes.flatMap((b,i)=>b?[[b.id,i]]:[])),arrival=new Map(m.transfers.map(t=>[t.id,t.arrive]));const exposure=w&&h?exposureMap(before,w,h,m.ready,now):null;
- for(const p of out){const at=positions.get(p.id);if(at===undefined)throw Error('Missing delivery slot');const index=seen.get(p.id)||0;seen.set(p.id,index+1);const show=true;let route,travel;let earliest=Math.max(now,arrival.get(p.id)||now);if(show){route=routeTo(before,p,at,m.ready,earliest);travel=Math.max(1420,Math.min(6800,routeLength(route)*4250))/speed;travels.set(p.id,travel);earliest=Math.max(earliest,route.readyAt||0);if(route.readyTimes){let distance=0,total=routeLength(route);for(let j=1;j<route.length;j++){const ready=route.readyTimes[j]||0;earliest=Math.max(earliest,ready-(total?travel*distance/total:0));distance+=Math.hypot(route[j][0]-route[j-1][0],route[j][1]-route[j-1][1]);}}earliest=Math.max(earliest,(starts.get(p.id)??-Infinity)+280/speed);const prior=m.ants.filter(a=>a.id===p.id&&a.end>earliest).map(a=>a.end).sort((a,b)=>a-b);if(prior.length>=cap)earliest=Math.max(earliest,prior[prior.length-cap]);}else travel=travels.get(p.id)||1420/speed;
- const grab=180/speed,gap=Math.min(165,Math.max(65,4000/Math.max(1,counts.get(p.id))))/speed,pick=Math.max(earliest+travel+grab,(picks.get(p.id)??-Infinity)+gap,exposure?exposure.times[p.i]+grab+1:0),grasp=pick-grab,start=grasp-travel,depart=pick+320/speed,returnTravel=route?.returnRoute?Math.max(1420,Math.min(6800,routeLength(route.returnRoute)*4250))/speed:travel,land=depart+returnTravel*1.12,end=land+360/speed;if(!Number.isFinite(pick))throw Error('Unreachable pickup');const e={...p,slot:at,start,grasp,pick,depart,land,end,visible:show};m.events.push(e);if(show){m.ants.push({...e,route,returnRoute:route.returnRoute||route});starts.set(p.id,start);}picks.set(p.id,pick);if(exposure)exposure.removed(p.i,pick);else{m.ready.set(p.i,pick);before[p.i]=-1;}}
+ const landings=m.events.filter(e=>e.land>now-200/speed).map(e=>e.land).sort((a,b)=>a-b),spacing=200/speed;
+ function reserveLanding(t){let i=0;while(i<landings.length){const v=landings[i];if(t+spacing<=v)break;if(t<v+spacing)t=v+spacing;i++;}landings.splice(i,0,t);return t;}
+ for(const p of out){const at=positions.get(p.id);if(at===undefined)throw Error('Missing delivery slot');const index=seen.get(p.id)||0;seen.set(p.id,index+1);const show=true;let route,travel;let earliest=Math.max(now,arrival.get(p.id)||now);if(show){route=routeTo(before,p,at,m.ready,earliest);travel=Math.max(1420,Math.min(6800,routeLength(route)*4250))/speed;travels.set(p.id,travel);earliest=Math.max(earliest,route.readyAt||0);if(route.readyTimes){let distance=0,total=routeLength(route);for(let j=1;j<route.length;j++){const ready=route.readyTimes[j]||0;earliest=Math.max(earliest,ready-(total?travel*distance/total:0));distance+=Math.hypot(route[j][0]-route[j-1][0],route[j][1]-route[j-1][1]);}}earliest=Math.max(earliest,(starts.get(p.id)??-Infinity)+Math.max(280/speed,Math.min(650/speed,.078*travel/Math.max(.05,routeLength(route)))));}else travel=travels.get(p.id)||1420/speed;
+ const grab=180/speed,gap=Math.min(165,Math.max(65,4000/Math.max(1,counts.get(p.id))))/speed,pick=Math.max(earliest+travel+grab,(picks.get(p.id)??-Infinity)+gap,exposure?exposure.times[p.i]+grab+1:0),grasp=pick-grab,start=grasp-travel,depart=pick+320/speed,returnTravel=route?.returnRoute?Math.max(1420,Math.min(6800,routeLength(route.returnRoute)*4250))/speed:travel,land=reserveLanding(depart+returnTravel*1.12),end=land+360/speed;if(!Number.isFinite(pick))throw Error('Unreachable pickup');const e={...p,slot:at,start,grasp,pick,depart,land,end,visible:show};m.events.push(e);if(show){m.ants.push({...e,route,returnRoute:route.returnRoute||route});starts.set(p.id,start);}picks.set(p.id,pick);if(exposure)exposure.removed(p.i,pick);else{m.ready.set(p.i,pick);before[p.i]=-1;}}
  return {slot,arrive};}
 // A box counts ants still inside. Once an ant starts, its reservation is
 // transferred to the in-flight event; delivery no longer owns a box or slot.
@@ -26,3 +28,30 @@ export function advanceMotion(m,t){const picked=[],returned=[],arrived=[],starte
 
 // Outbound and return have different origins: box and central hole.
 export function antPose(p,t){if(t<p.start||t>=p.end)return null;const phase=t<p.grasp?'outbound':t<p.depart?'pickup':t<p.land?'return':'deposit';const f=phase==='outbound'?(t-p.start)/(p.grasp-p.start):phase==='pickup'?1:phase==='return'?1-(t-p.depart)/(p.land-p.depart):0;const [x,y,a]=routeAt(phase==='return'||phase==='deposit'?(p.returnRoute||p.route):p.route,f),turn=phase==='pickup'?Math.max(0,Math.min(1,(t-p.pick)/(p.depart-p.pick))):phase==='outbound'?0:1;return {phase,x,y,angle:a+turn*Math.PI,cargo:t>=p.pick};}
+
+// Local traffic separation, in screen coordinates. A spatial hash restricts
+// work to nearby agents, and the caller bounds offsets to available space.
+// Anchored pickup/deposit positions remain exact. No global waiting barrier.
+export function spreadAnts(items,allow=()=>true){
+ if(items.length<2)return items;
+ const cell=Math.max(1,...items.map(a=>a.radius*2.7)),key=(x,y)=>Math.floor(x/cell)+','+Math.floor(y/cell);
+ for(let pass=0;pass<4;pass++){
+  const buckets=new Map();
+  for(const a of items){
+   const gx=Math.floor(a.x/cell),gy=Math.floor(a.y/cell);
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const near=buckets.get((gx+dx)+','+(gy+dy));if(!near)continue;
+    for(const b of near){
+     let vx=a.x-b.x,vy=a.y-b.y,d=Math.hypot(vx,vy),gap=(a.radius+b.radius)*1.12;
+     if(d>=gap)continue;
+     if(d<1e-5){const phi=(a.serial*2.399963+b.serial*.37);vx=Math.cos(phi);vy=Math.sin(phi);d=1;}else{vx/=d;vy/=d;}
+     const step=Math.min((gap-d)*.55,Math.max(a.radius,b.radius)*.65);
+     function shift(q,dx,dy){if(!q.mobility)return;let x=q.x+dx*q.mobility,y=q.y+dy*q.mobility;const ox=x-q.baseX,oy=y-q.baseY,length=Math.hypot(ox,oy),limit=q.limit;if(length>limit){x=q.baseX+ox*limit/length;y=q.baseY+oy*limit/length;}if(allow(q,x,y)){q.x=x;q.y=y;}}
+     shift(a,vx*step,vy*step);shift(b,-vx*step,-vy*step);
+    }
+   }
+   const k=key(a.x,a.y);let list=buckets.get(k);if(!list)buckets.set(k,list=[]);list.push(a);
+  }
+ }
+ return items;
+}
