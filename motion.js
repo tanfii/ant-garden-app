@@ -1,8 +1,35 @@
 // Presentation timeline, independent of the deterministic puzzle engine.
 export function createMotion(active,slots,left){const boxes=Array(slots).fill(null);active.forEach((b,i)=>boxes[i]={...b});return {boxes,events:[],ants:[],transfers:[],left,ready:new Map()};}
 export function freeSlot(m){return m.boxes.findIndex(b=>b===null);}
-export function routeLength(route){let n=0;for(let i=1;i<route.length;i++)n+=Math.hypot(route[i][0]-route[i-1][0],route[i][1]-route[i-1][1]);return n;}
-export function routeAt(route,f){const total=routeLength(route);let d=Math.max(0,Math.min(1,f))*total;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<=len||i===route.length-1){const u=len?Math.min(1,d/len):0;return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,Math.atan2(b[1]-a[1],b[0]-a[0])];}d-=len;}return [route[0][0],route[0][1],0];}
+// Routes are immutable after construction. Share cumulative lengths and headings
+// between planning and rendering; WeakMap releases data with the route.
+const routeMetrics=new WeakMap();
+function metricsFor(route){
+ let cached=routeMetrics.get(route);if(cached)return cached;
+ const segments=[];let total=0;
+ for(let i=1;i<route.length;i++){
+  const a=route[i-1],b=route[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!len)continue;
+  segments.push({a,b,len,from:total,to:total+len,heading:Math.atan2(b[1]-a[1],b[0]-a[0])});total+=len;
+ }
+ cached={segments,total};routeMetrics.set(route,cached);return cached;
+}
+export function routeLength(route){return metricsFor(route).total;}
+function angleBlend(a,b,u){u=u*u*(3-2*u);return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*u;}
+export function routeAt(route,f){
+ const {segments,total}=metricsFor(route);if(!segments.length)return [route[0][0],route[0][1],0];
+ const d=Math.max(0,Math.min(1,f))*total;let lo=0,hi=segments.length-1;
+ while(lo<hi){const mid=(lo+hi)>>1;if(d<=segments[mid].to+1e-12)hi=mid;else lo=mid+1;}
+ const {a,b,len,from,heading}=segments[lo],u=Math.max(0,Math.min(1,(d-from)/len)),along=u*len;
+ let angle=heading;
+ if(along<Math.min(.03,len*.45)&&lo){
+  const prev=segments[lo-1],radius=Math.min(.03,len*.45,prev.len*.45);
+  if(along<radius)angle=angleBlend(prev.heading,heading,.5+.5*along/radius);
+ }else if(len-along<Math.min(.03,len*.45)&&lo+1<segments.length){
+  const after=segments[lo+1],radius=Math.min(.03,len*.45,after.len*.45);
+  if(len-along<radius)angle=angleBlend(heading,after.heading,.5-.5*(len-along)/radius);
+ }
+ return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,angle];
+}
 // Earliest exterior access time for each cell, including future removals. A min-heap
 // propagates only improving labels; a newly removed cell extends the same flood.
 // Occupied cells receive a label but cannot propagate until their own pickup.
@@ -37,8 +64,34 @@ function trafficPlan(events,p,start,offset,w,speed,entry){
   start=next;
  }
 }
+// Share near-term departures among independent active boxes. Never change
+// an already-started trajectory or a pickup on which it can depend.
+function fairPending(m,selected,out,before,now,w,h){
+ if(!w||!h||!out.length)return out;
+ const latestProtected=Math.max(now,...m.events.filter(e=>e.started||e.start<=now).map(e=>e.pick));
+ const pending=m.events.filter(e=>!e.started&&e.start>now&&e.pick>latestProtected);
+ if(!pending.length)return out;
+ const ids=new Set(pending.map(e=>e.i)),restored=before.slice(),ready=new Map(m.ready);
+ for(const e of pending){restored[e.i]=e.color;ready.delete(e.i);}
+ const queue=new Map(),add=p=>{let q=queue.get(p.id);if(!q)queue.set(p.id,q=[]);q.push(p);};
+ for(const e of pending)add({i:e.i,id:e.id,color:e.color});for(const p of out)add(p);
+ const virtual=restored.slice(),exposure=exposureMap(virtual,w,h,new Map(ready),now),order=[];
+ const parties=[...queue.keys()].sort((a,b)=>a===selected.id?-1:b===selected.id?1:0),index=new Map(parties.map(id=>[id,0]));
+ while(order.length<pending.length+out.length){
+  let progress=false;
+  for(const id of parties){const q=queue.get(id),j=index.get(id);if(j>=q.length)continue;
+   const p=q[j],t=exposure.times[p.i];if(!Number.isFinite(t))continue;
+   order.push(p);index.set(id,j+1);exposure.removed(p.i,Math.max(now,t));progress=true;
+  }
+  if(!progress)return out;
+ }
+ before.set(restored);m.ready=ready;
+ m.events=m.events.filter(e=>!ids.has(e.i));m.ants=m.ants.filter(e=>!ids.has(e.i));
+ return order;
+}
+
 // Each block has a visible ant. The traffic budget is rolling, not a wave barrier.
-export function appendMotion(m,selected,out,before,now,speed,cap,routeTo,w,h){const slot=freeSlot(m);if(slot<0)throw Error('No visual slot');m.boxes[slot]={...selected};const arrive=now+560/speed;m.transfers.push({id:selected.id,slot,arrive});const counts=new Map(),seen=new Map(),travels=new Map(),starts=new Map(),picks=new Map();for(const p of out)counts.set(p.id,(counts.get(p.id)||0)+1);for(const a of m.ants)starts.set(a.id,Math.max(starts.get(a.id)??-Infinity,a.start));for(const e of m.events)picks.set(e.id,Math.max(picks.get(e.id)??-Infinity,e.pick));const positions=new Map(m.boxes.flatMap((b,i)=>b?[[b.id,i]]:[])),arrival=new Map(m.transfers.map(t=>[t.id,t.arrive]));const exposure=w&&h?exposureMap(before,w,h,m.ready,now):null;
+export function appendMotion(m,selected,out,before,now,speed,cap,routeTo,w,h){const slot=freeSlot(m);if(slot<0)throw Error('No visual slot');m.boxes[slot]={...selected};const arrive=now+560/speed;m.transfers.push({id:selected.id,slot,arrive});out=fairPending(m,selected,out,before,now,w,h);const counts=new Map(),seen=new Map(),travels=new Map(),starts=new Map(),picks=new Map();for(const p of out)counts.set(p.id,(counts.get(p.id)||0)+1);for(const a of m.ants)starts.set(a.id,Math.max(starts.get(a.id)??-Infinity,a.start));for(const e of m.events)picks.set(e.id,Math.max(picks.get(e.id)??-Infinity,e.pick));const positions=new Map(m.boxes.flatMap((b,i)=>b?[[b.id,i]]:[])),arrival=new Map(m.transfers.map(t=>[t.id,t.arrive]));const exposure=w&&h?exposureMap(before,w,h,m.ready,now):null;
  for(const p of out){const at=positions.get(p.id);if(at===undefined)throw Error('Missing delivery slot');const index=seen.get(p.id)||0;seen.set(p.id,index+1);const show=true;let route,travel;let earliest=Math.max(now,arrival.get(p.id)||now);if(show){route=routeTo(before,p,at,m.ready,earliest);travel=Math.max(1420,Math.min(6800,routeLength(route)*4250))/speed;travels.set(p.id,travel);earliest=Math.max(earliest,route.readyAt||0);if(route.readyTimes){let distance=0,total=routeLength(route);for(let j=1;j<route.length;j++){const ready=route.readyTimes[j]||0;earliest=Math.max(earliest,ready-(total?travel*distance/total:0));distance+=Math.hypot(route[j][0]-route[j-1][0],route[j][1]-route[j-1][1]);}}earliest=Math.max(earliest,(starts.get(p.id)??-Infinity)+Math.max(280/speed,Math.min(650/speed,.078*travel/Math.max(.05,routeLength(route)))));}else travel=travels.get(p.id)||1420/speed;
  const grab=180/speed,gap=Math.min(165,Math.max(65,4000/Math.max(1,counts.get(p.id))))/speed,firstPick=Math.max(earliest+travel+grab,(picks.get(p.id)??-Infinity)+gap,exposure?exposure.times[p.i]+grab+1:0),returnTravel=route?.returnRoute?Math.max(1420,Math.min(6800,routeLength(route.returnRoute)*4250))/speed:travel,offset={pick:travel+grab,depart:travel+grab+320/speed,land:travel+grab+320/speed+returnTravel*1.12,end:travel+grab+680/speed+returnTravel*1.12};if(!Number.isFinite(firstPick))throw Error('Unreachable pickup');const entry=!m.events.some(e=>e.id===p.id),{start,depart,land,end}=trafficPlan(m.events,p,firstPick-offset.pick,offset,w,speed,entry),grasp=start+travel,pick=start+offset.pick;if(!Number.isFinite(pick))throw Error('Unreachable pickup');const e={...p,slot:at,start,grasp,pick,depart,land,end,entry,visible:show};m.events.push(e);if(show){m.ants.push({...e,route,returnRoute:route.returnRoute||route});starts.set(p.id,start);}picks.set(p.id,pick);if(exposure)exposure.removed(p.i,pick);else{m.ready.set(p.i,pick);before[p.i]=-1;}}
  return {slot,arrive};}
