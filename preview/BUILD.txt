@@ -1,0 +1,3 @@
+Ant Garden 0.1.19-preview-08d4e60
+Source: 08d4e602af9d006491e9d89777726f8eacd0344f
+Isolated IndexedDB and offline cache. Test build, not a production release. Known remaining issues: dense traffic, new gallery expansion, real iPhone acceptance. Stable root game assets unchanged; parent worker only bypasses preview scope.
