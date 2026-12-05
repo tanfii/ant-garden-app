@@ -10,7 +10,7 @@ function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open
 const flightCanvas=document.createElement('canvas'),flightCtx=flightCanvas.getContext('2d');flightCanvas.id='flight-layer';flightCanvas.setAttribute('aria-hidden','true');$('game').append(flightCanvas);
 function flightGeometry(){const board=canvas.getBoundingClientRect(),game=$('game').getBoundingClientRect(),slots=$('slots').getBoundingClientRect(),d=canvas.width/Math.max(1,board.width),w=Math.max(1,Math.round(game.width*d)),h=Math.max(1,Math.ceil((slots.bottom-board.top+4)*d));flightCanvas.style.top=(board.top-game.top)+'px';flightCanvas.style.width=game.width+'px';flightCanvas.style.height=(h/d)+'px';if(flightCanvas.width!==w||flightCanvas.height!==h){flightCanvas.width=w;flightCanvas.height=h;}flightCtx.setTransform(1,0,0,1,0,0);flightCtx.clearRect(0,0,w,h);flightCtx.translate((board.left-game.left)*d,0);return flightCtx;}
 function spawnPoint(slot){const a=$('slots').children[slot]?.getBoundingClientRect(),b=canvas.getBoundingClientRect();return a&&b.width?[(a.left+a.width/2-b.left)/b.width,(a.top+a.height/2-b.top)/b.height]:[.5,1.08];}
-function boardGeometry(n,w,h){const k=Math.min(n*.85/w,n*.77/h);return {k,x:(n-k*w)/2,y:(n*.83-k*h)/2};}
+function boardGeometry(n,w,h){const raw=Math.min(n*.85/w,n*.77/h),k=raw>=4?Math.floor(raw):raw;return {k,x:Math.round((n-k*w)/2),y:Math.round((n*.83-k*h)/2)};}
 function geometry(){return boardGeometry(canvas.width,level.w,level.h);}
 let outline=null;function boundaryPath(b,w,h,k,x,y){const path=new Path2D();for(let i=0;i<b.length;i++){if(b[i]<0)continue;const col=i%w,row=Math.floor(i/w),xx=x+col*k,yy=y+row*k;if(col===0||b[i-1]!==b[i]){path.moveTo(xx,yy);path.lineTo(xx,yy+k);}if(row===0||b[i-w]!==b[i]){path.moveTo(xx,yy);path.lineTo(xx+k,yy);}if(col===w-1||b[i+1]<0){path.moveTo(xx+k,yy);path.lineTo(xx+k,yy+k);}if(row===h-1||b[i+w]<0){path.moveTo(xx,yy+k);path.lineTo(xx+k,yy+k);}}return path;}
 function makeOutline(){if(!level){outline=null;return;}const {k,x,y}=geometry();outline=level.styleSettings?.contour==='high'&&view?boundaryPath(Int16Array.from(level.board,(c,i)=>view.data[i*4+3]?c:-1),level.w,level.h,k,x,y):null;}
@@ -27,16 +27,25 @@ cubeInk.fillStyle='rgba(255,255,255,.32)';cubeInk.fillRect(1,1,25,2);cubeInk.fil
 cubeInk.fillStyle='rgba(255,255,255,.12)';cubeInk.fillRect(3,3,23,2);
 // Preserve the original cargo texture. Only exposed lower board edges
 // have deep faces; inside the picture the seams remain thin.
-const fieldTile=document.createElement('canvas');fieldTile.width=fieldTile.height=32;
-const fieldInk=fieldTile.getContext('2d');fieldInk.fillStyle='rgba(0,0,0,.13)';fieldInk.fillRect(0,29,32,3);fieldInk.fillStyle='rgba(0,0,0,.065)';fieldInk.fillRect(31,0,1,32);fieldInk.fillStyle='rgba(255,255,255,.10)';fieldInk.fillRect(1,1,30,1);fieldInk.fillRect(1,2,1,29);
-const cubePatterns=new WeakMap();
-function cubeRelief(g,x,y,k,w,h){if(settings.blockLook!=='cube'||k<2)return;let pattern=cubePatterns.get(g);if(!pattern){pattern=g.createPattern(fieldTile,'repeat');if(!pattern)return;cubePatterns.set(g,pattern);}g.save();g.globalCompositeOperation='source-atop';g.translate(x,y);g.scale(k/32,k/32);g.fillStyle=pattern;g.fillRect(0,0,32*w,32*h);g.restore();}
+// One consistent one-device-pixel seam at each cell boundary. Snap the
+// boundaries instead of filtering a scaled raster texture (which made
+// alternating lines disappear on fractional cell sizes).
+function cubeRelief(g,x,y,k,w,h){
+ if(settings.blockLook!=='cube'||k<2)return;
+ const left=Math.round(x),top=Math.round(y),right=Math.round(x+w*k),bottom=Math.round(y+h*k);
+ const line=Math.max(1,Math.round(k*.075));
+ g.save();g.globalCompositeOperation='source-atop';g.fillStyle='rgba(0,0,0,.14)';
+ for(let row=1;row<=h;row++)g.fillRect(left,Math.round(y+row*k)-line,right-left,line);
+ g.fillStyle='rgba(0,0,0,.085)';
+ for(let col=1;col<=w;col++)g.fillRect(Math.round(x+col*k)-line,top,line,bottom-top);
+ g.restore();
+}
 // Use the live alpha mask, not the original board, to expose lower faces.
-function lowerFaces(g,x,y,k,w,h,rgba){if(settings.blockLook!=='cube'||k<2)return;const depth=k*.56;for(let row=0;row<h;row++){for(let col=0;col<w;){const i=row*w+col,j=i*4;if(!rgba[j+3]||(row<h-1&&rgba[(i+w)*4+3])){col++;continue;}const rgb=rgba[j]<<16|rgba[j+1]<<8|rgba[j+2],start=col;col++;while(col<w){const a=(row*w+col)*4;if(!rgba[a+3]||(row<h-1&&rgba[a+w*4+3])||(rgba[a]<<16|rgba[a+1]<<8|rgba[a+2])!==rgb)break;col++;}const xx=x+start*k,yy=y+(row+1)*k,ww=(col-start)*k;g.fillStyle=shade(rgb,.54);g.fillRect(xx,yy,ww,depth);g.fillStyle='rgba(0,0,0,.20)';g.fillRect(xx,yy+depth*.78,ww,depth*.22);}}}
+function lowerFaces(g,x,y,k,w,h,rgba){if(settings.blockLook!=='cube'||k<2)return;const depth=k*.56;for(let row=0;row<h;row++){for(let col=0;col<w;){const i=row*w+col,j=i*4;if(!rgba[j+3]||(row<h-1&&rgba[(i+w)*4+3])){col++;continue;}const rgb=rgba[j]<<16|rgba[j+1]<<8|rgba[j+2],start=col;col++;while(col<w){const a=(row*w+col)*4;if(!rgba[a+3]||(row<h-1&&rgba[a+w*4+3])||(rgba[a]<<16|rgba[a+1]<<8|rgba[a+2])!==rgb)break;col++;}const xx=Math.round(x+start*k),yy=Math.round(y+(row+1)*k),ww=Math.round(x+col*k)-xx;g.fillStyle=shade(rgb,.54);g.fillRect(xx,yy,ww,depth);g.fillStyle='rgba(0,0,0,.20)';g.fillRect(xx,yy+depth*.78,ww,depth*.22);if(k>=3){g.fillStyle='rgba(0,0,0,.14)';for(let j=start+1;j<col;j++)g.fillRect(Math.round(x+j*k)-1,yy,1,depth);}}}}
 // One board renderer for actual play and all gallery previews. The preview
 // displays the quantized game map, with exactly the same cube faces and seams.
 function renderBoard(g,source,rgba,w,h,x,y,k,contour,path){
- g.imageSmoothingEnabled=false;g.drawImage(source,x,y,k*w,k*h);
+ g.imageSmoothingEnabled=false;const left=Math.round(x),top=Math.round(y);g.drawImage(source,left,top,Math.round(x+w*k)-left,Math.round(y+h*k)-top);
  cubeRelief(g,x,y,k,w,h);strokeOutline(g,path,contour,k);lowerFaces(g,x,y,k,w,h,rgba);
 }
 function renderPicturePreview(c,q,w,h,n=160){

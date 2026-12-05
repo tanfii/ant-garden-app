@@ -1,4 +1,3 @@
-Ant Garden 0.1.21
-Source: db1b5ddd145e969869bfba4fa4957045975bc34b
-Intermediate owner-test build at primary address. Native 48-grid artwork, common gallery/game renderer, deeper cube faces, accessible same-color dispatch.
-36 wins and 12 real losing paths, 240 palette/style previews, 22 motion/route checks in JS isolation. Physical collision and device acceptance incomplete.
+Ant Garden 0.1.22
+Source: f0b98a448f1f010eca3b7d249146567c671133f5
+Intermediate owner-test build at the primary address. Continuous paced departures, no five-agent pool, per-color conservation, uniform snapped seams, eight revised native 48-grid compositions. 72 certified wins, 30 witnessed losses, 240 palette/style previews, 23 motion checks, 70 seam coordinate cases. Physical intersections and actual browser/iPhone acceptance remain incomplete.
