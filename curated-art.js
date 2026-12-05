@@ -8,12 +8,72 @@ const sizes=[16,24,32,48,64,96,128];
 export const curatedNames=sizes.flatMap(()=>sheets.map(s=>s[0]));
 export const curatedSizes=sizes.flatMap(n=>sheets.map(()=>n));
 export const curatedComplexity=sizes.flatMap(()=>sheets.map(s=>s[1]));
+// Internal contours are authored in cell coordinates, not painted over
+// a finished cube. Each stroke is clipped to the intended material colors.
+// [ink index, allowed original material indices, path, width in 32-grid units].
+// Every output cell is still exactly one palette index; no gradients/overlays.
+const interior=[
+ // Red panda: cheek fur, forehead tufts and curved inner tail bands
+ [[3,[4,9],[[13,9],[15,11],[17,12]],1.3],[7,[4,9],[[22,8],[21,10],[22,12]],1.3],[3,[4,9,7],[[7,25],[10,26],[13,26],[15,25]],1.25],[9,[4,3],[[17,27],[20,26],[23,25]],1.4]],
+ // Cake: distinguish the cream layers and cake side, follow perspective
+ [[8,[5,10],[[6,14],[12,15],[18,15],[24,13]],1.2],[11,[9],[[5,26],[10,27],[17,26],[24,24]],1.3],[6,[5,10],[[7,20],[11,21],[14,20]],1.1]],
+ // Koi: separate scales on orange flank and fins
+ [[7,[8],[[11,20],[14,21],[16,20]],1.3],[7,[8],[[15,23],[18,23],[20,21]],1.3],[4,[2,5],[[18,5],[20,6],[22,8]],1.1]],
+ // Scooter: seat seam and body panel line
+ [[11,[8],[[6,19],[9,20],[11,20]],1.2],[11,[8],[[20,18],[22,17],[26,17]],1.2],[11,[8],[[18,22],[22,23],[26,22]],1.25]],
+ // Sunflower: individual radial petal folds and leaf veins
+ [[4,[2,3,5],[[11,5],[13,8],[14,10]],1.2],[4,[2,3,5],[[20,6],[19,9]],1.1],[4,[2,3,5],[[5,13],[9,13],[12,14]],1.1],[4,[2,3,5],[[22,16],[25,17],[27,17]],1.15],[4,[2,3,5],[[11,20],[13,18]],1.1],[11,[9,10],[[4,24],[9,25],[13,27]],1.1],[11,[9,10],[[22,26],[27,24]],1.1]],
+ // Octopus: volume bands over dome and separately visible folds
+ [[4,[2,3,5],[[13,5],[14,7],[17,8],[20,8],[23,7]],1.2],[10,[2,3,4],[[26,10],[27,12],[27,15]],1.3],[5,[2,3,4],[[10,10],[11,8],[13,7]],1.15],[4,[2,3],[[14,18],[17,19],[20,18]],1.3]],
+ // Parrot: several coherent feather rows, not dots
+ [[7,[2],[[15,5],[17,7],[18,9]],1.2],[7,[2],[[13,12],[15,14],[16,16]],1.1],[11,[9,8],[[21,18],[23,19],[25,19]],1.2],[11,[9],[[19,21],[22,22],[25,22]],1.1]],
+ // Basket: curved weave bands
+ [[5,[3,4],[[5,22],[9,23],[13,24],[18,24],[23,23],[26,22]],1.35],[5,[3,4],[[7,25],[11,26],[16,27],[22,26],[25,25]],1.15],[4,[3,5],[[10,23],[10,25],[12,26]],1.1],[4,[3,5],[[20,23],[19,25],[19,27]],1.1]],
+ // Watering can: rim, body seam and curved reflected light
+ [[10,[6,11],[[12,18],[16,19],[21,19],[24,18]],1.15],[9,[6,11],[[13,24],[16,25],[20,25],[23,24]],1.25],[10,[6,11],[[14,20],[13,22],[14,23]],1.2]],
+ // Cat: forehead, cheek and flank stripes
+ [[6,[2,3],[[12,6],[14,7],[15,9]],1.25],[7,[2,3,6],[[20,6],[19,7],[19,8]],1.15],[6,[2,3],[[11,9],[13,10],[14,11]],1.2],[7,[2,6],[[12,22],[14,23],[17,23]],1.3],[7,[2,6],[[12,25],[14,26],[16,26]],1.3]],
+ // Mushroom: cap folds following the dome, wall seams
+ [[7,[2],[[8,7],[10,9],[12,10]],1.2],[7,[2],[[19,4],[20,7],[20,9]],1.2],[7,[2],[[17,10],[20,11],[23,11],[26,10]],1.2],[6,[3,5],[[20,19],[20,23],[19,26]],1.2]],
+ // Rainbow: cloud lobes and underside only; continuous rainbow bands remain
+ [[11,[10],[[3,21],[5,20],[7,20],[9,21]],1.15],[11,[10],[[22,21],[24,20],[26,20],[28,21]],1.15]],
+ // Dragonfruit: separate skin lobes, not random added seeds
+ [[6,[5],[[10,9],[13,10],[15,12]],1.2],[7,[5],[[8,15],[10,16],[11,19]],1.15],[6,[5],[[12,20],[15,22],[16,25]],1.25]],
+ // Turtle: hexagonal shell seams and flipper wrinkles
+ [[6,[4,5,7,8],[[17,7],[20,10],[19,13],[16,15]],1.2],[6,[4,5,7,8],[[20,10],[23,10],[25,13],[24,16],[21,17],[19,13]],1.15],[6,[4,5,7,8],[[25,13],[28,14]],1.1],[6,[4,5,7,8],[[21,17],[21,19]],1.1],[10,[2],[[5,7],[6,9],[5,11]],1.2]],
+ // Teapot: neck bands and lower foot, keep painted fruit motif
+ [[9,[2,3,5,6],[[13,9],[16,10],[20,10],[23,9]],1.2],[9,[2,3,5,6],[[10,23],[14,24],[19,24],[23,23]],1.2],[4,[2,3],[[12,26],[16,27],[20,26]],1.25]],
+ // Peony: layered petal folds, branching leaf veins
+ [[6,[2,3,4,5],[[8,9],[9,12],[12,14]],1.2],[6,[2,3,4,5],[[20,7],[19,10],[21,12]],1.2],[5,[2,3,4],[[7,17],[10,19],[13,20]],1.2],[6,[2,3,4,5],[[21,15],[23,17],[25,18]],1.3],[5,[2,3,4],[[15,21],[18,22],[21,20]],1.15],[10,[9,11],[[5,23],[7,25],[8,26]],1.15],[10,[9,11],[[24,24],[27,23]],1.15]]
+];
+function detailGrid(src,side,n,j){
+ const out=new Uint8Array(n*n);for(let y=0;y<n;y++)for(let x=0;x<n;x++)out[y*n+x]=src[Math.floor((y+.5)*side/n)*side+Math.floor((x+.5)*side/n)];
+ if(n<32)return out;
+ const original=out.slice(),d=n/32;
+ // Narrow internal folds remain thinner at large sizes than nearest-neighbor
+ // scaling, while their lengths and composition scale with the motif.
+ for(const [ink,allowed,points,width] of interior[j]){
+  const mask=new Set(allowed);const radius=Math.max(.56,width*.5*Math.sqrt(d));
+  const pending=[];for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x;if(!mask.has(original[i]))continue;
+   for(let p=1;p<points.length;p++){const [ax,ay]=points[p-1],[bx,by]=points[p],u=(x+.5)-(ax+.5)*d,v=(y+.5)-(ay+.5)*d,dx=(bx-ax)*d,dy=(by-ay)*d,t=Math.max(0,Math.min(1,(u*dx+v*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(u-t*dx,v-t*dy)<=radius){pending.push(i);break;}}
+  }
+  // Reject solitary specks: all inserted pixels need a same-stroke neighbor.
+  const selected=new Set(pending);for(const i of pending)if((i%n&&selected.has(i-1))||(i%n<n-1&&selected.has(i+1))||selected.has(i-n)||selected.has(i+n))out[i]=ink;
+ }
+ // Undo only new isolated pixels, not original eye highlights or accents.
+ // Each pass reverts at least one changed cell, so termination is bounded.
+ const neighbors=i=>[i%n?i-1:-1,i%n<n-1?i+1:-1,i-n,i+n].filter(k=>k>=0&&k<out.length);
+ let changed=true;while(changed){changed=false;for(let i=0;i<out.length;i++){if(!out[i])continue;const near=neighbors(i);if(near.some(k=>out[k]===out[i])||!near.some(k=>original[k]===original[i]))continue;
+  if(out[i]!==original[i]){out[i]=original[i];changed=true;}else{const k=near.find(k=>original[k]===original[i]&&out[k]!==original[k]);if(k!==undefined){out[k]=original[k];changed=true;}}
+ }}return out;
+}
 export function drawCuratedArt(canvas,i){
  const n=curatedSizes[i],j=i%sheets.length,entry=sheets[j];if(!n||!entry)return false;
  const side=n<32?n:32,source=n===16?small16[j]:n===24?small24[j]:entry.slice(2);
  const palette=source[0].split(',').map(s=>parseInt(s,16)),raw=atob(source[1]),src=new Uint8Array(side*side);
  let at=0;for(let j=0;j<raw.length;j++){const v=raw.charCodeAt(j),c=v>>4;for(let k=0;k<=(v&15);k++){if(at>=src.length||c===15&&at<side)throw Error('Invalid curated art');src[at]=c===15?src[at-side]:c;at++;}}if(at!==src.length||src.some(c=>c>=palette.length))throw Error('Invalid curated art');
  canvas.width=canvas.height=n;canvas.dataset.pixelArt='1';const ctx=canvas.getContext('2d'),im=ctx.createImageData(n,n);
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){const c=src[Math.floor((y+.5)*side/n)*side+Math.floor((x+.5)*side/n)],rgb=palette[c],p=(y*n+x)*4;im.data.set([rgb>>16,rgb>>8&255,rgb&255,c?255:0],p);}
+ const grid=detailGrid(src,side,n,j);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const c=grid[y*n+x],rgb=palette[c],p=(y*n+x)*4;im.data.set([rgb>>16,rgb>>8&255,rgb&255,c?255:0],p);}
  ctx.putImageData(im,0,0);return true;
 }

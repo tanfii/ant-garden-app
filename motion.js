@@ -14,42 +14,40 @@ export function exposureMap(board,w,h,ready,now){const n=w*h,times=new Float64Ar
  for(let x=0;x<w;x++){relax(x,now);relax((h-1)*w+x,now);}for(let y=0;y<h;y++){relax(y*w,now);relax(y*w+w-1,now);}drain();
  return {times,removed(i,pick){if(!Number.isFinite(times[i])||pick<times[i])throw Error('Pickup before access');board[i]=-1;ready.set(i,pick);push(i,Math.max(times[i],pick));drain();}};
 }
-// Reserve actual travel intervals; never hide a delivery. A single box
-// cannot monopolize the shared budget. Later boxes can use compatible gaps.
-export const TRAFFIC_LIMIT=8,PARTY_LIMIT=3;
-function trafficStart(events,p,start,offset,w,speed){
- const gap=140/speed,landingGap=360/speed,grabGap=500/speed,eps=.000001;
- const duration=offset.end;
+// Rolling phase budgets and reserved entry capacity, not waves by color.
+// Regular deliveries leave a merge window at the shared hole for new boxes.
+export const OUT_LIMIT=8,RETURN_LIMIT=8,OUT_SOURCE_LIMIT=6,TRAFFIC_LIMIT=OUT_LIMIT+RETURN_LIMIT;
+const REGULAR_LIMIT=5;
+function trafficPlan(events,p,start,offset,w,speed,entry){
+ const gap=140/speed,landingGap=360/speed,grabGap=380/speed,eps=.000001;
+ function blocked(from,to,intervals,limit){const overlaps=intervals.filter(a=>a[1]>from+eps&&a[0]<to-eps);if(overlaps.length<limit)return -Infinity;const cuts=[from,...overlaps.filter(a=>a[0]>from).map(a=>a[0])].sort((a,b)=>a-b);for(const t of cuts){const active=overlaps.filter(a=>a[0]<=t+eps&&a[1]>t+eps);if(active.length>=limit)return Math.min(...active.map(a=>a[1]));}return -Infinity;}
+ const outgoing=events.map(a=>[a.start,a.depart]),returning=events.map(a=>[a.depart,a.end]),regular=events.filter(a=>!a.entry),outRegular=regular.map(a=>[a.start,a.depart]),returnRegular=regular.map(a=>[a.depart,a.end]),landings=events.slice().sort((a,b)=>a.land-b.land);
+ const windows=landings.map(x=>{const d=landingGap*(!entry&&!x.entry?2:1);return [x.land-d,x.land+d];}).sort((a,b)=>a[0]-b[0]);
+ function reserveLand(t){for(const [lo,hi] of windows){if(t<=lo+eps)break;if(t<hi-eps)t=hi;}return t;}
  for(;;){
   let next=start;
-  for(const a of events){
-   if(a.end<=start)continue;
-   if(Math.abs(a.start-start)<gap-eps)next=Math.max(next,a.start+gap);
-   if(Math.abs(a.land-(start+offset.land))<landingGap-eps)next=Math.max(next,a.land+landingGap-offset.land);
+  for(const a of events){if(a.end<=start)continue;if(Math.abs(a.start-start)<gap-eps)next=Math.max(next,a.start+gap);
    if(w&&Math.abs(a.i%w-p.i%w)<=2&&Math.abs(Math.floor(a.i/w)-Math.floor(p.i/w))<=2&&Math.abs(a.pick-(start+offset.pick))<grabGap-eps)next=Math.max(next,a.pick+grabGap-offset.pick);
   }
   if(next>start+eps){start=next;continue;}
-  const overlap=events.filter(a=>a.end>start+eps&&a.start<start+duration-eps);
-  const cuts=[start,...overlap.filter(a=>a.start>start).map(a=>a.start)].sort((a,b)=>a-b);
-  for(const t of cuts){
-   const active=overlap.filter(a=>a.start<=t+eps&&a.end>t+eps),own=active.filter(a=>a.id===p.id);
-   if(active.length>=TRAFFIC_LIMIT||own.length>=PARTY_LIMIT){const group=own.length>=PARTY_LIMIT?own:active;next=Math.max(next,Math.min(...group.map(a=>a.end)));break;}
-  }
-  if(next<=start+eps)return start;
+  const depart=start+offset.depart,land=reserveLand(start+offset.land),end=land+360/speed;
+  next=Math.max(next,blocked(start,depart,outgoing,OUT_LIMIT),blocked(depart,end,returning,RETURN_LIMIT)-offset.depart);
+  if(!entry)next=Math.max(next,blocked(start,depart,outRegular,REGULAR_LIMIT),blocked(depart,end,returnRegular,REGULAR_LIMIT)-offset.depart);
+  if(next<=start+eps)return {start,depart,land,end};
   start=next;
  }
 }
 // Each block has a visible ant. The traffic budget is rolling, not a wave barrier.
 export function appendMotion(m,selected,out,before,now,speed,cap,routeTo,w,h){const slot=freeSlot(m);if(slot<0)throw Error('No visual slot');m.boxes[slot]={...selected};const arrive=now+560/speed;m.transfers.push({id:selected.id,slot,arrive});const counts=new Map(),seen=new Map(),travels=new Map(),starts=new Map(),picks=new Map();for(const p of out)counts.set(p.id,(counts.get(p.id)||0)+1);for(const a of m.ants)starts.set(a.id,Math.max(starts.get(a.id)??-Infinity,a.start));for(const e of m.events)picks.set(e.id,Math.max(picks.get(e.id)??-Infinity,e.pick));const positions=new Map(m.boxes.flatMap((b,i)=>b?[[b.id,i]]:[])),arrival=new Map(m.transfers.map(t=>[t.id,t.arrive]));const exposure=w&&h?exposureMap(before,w,h,m.ready,now):null;
  for(const p of out){const at=positions.get(p.id);if(at===undefined)throw Error('Missing delivery slot');const index=seen.get(p.id)||0;seen.set(p.id,index+1);const show=true;let route,travel;let earliest=Math.max(now,arrival.get(p.id)||now);if(show){route=routeTo(before,p,at,m.ready,earliest);travel=Math.max(1420,Math.min(6800,routeLength(route)*4250))/speed;travels.set(p.id,travel);earliest=Math.max(earliest,route.readyAt||0);if(route.readyTimes){let distance=0,total=routeLength(route);for(let j=1;j<route.length;j++){const ready=route.readyTimes[j]||0;earliest=Math.max(earliest,ready-(total?travel*distance/total:0));distance+=Math.hypot(route[j][0]-route[j-1][0],route[j][1]-route[j-1][1]);}}earliest=Math.max(earliest,(starts.get(p.id)??-Infinity)+Math.max(280/speed,Math.min(650/speed,.078*travel/Math.max(.05,routeLength(route)))));}else travel=travels.get(p.id)||1420/speed;
- const grab=180/speed,gap=Math.min(165,Math.max(65,4000/Math.max(1,counts.get(p.id))))/speed,firstPick=Math.max(earliest+travel+grab,(picks.get(p.id)??-Infinity)+gap,exposure?exposure.times[p.i]+grab+1:0),returnTravel=route?.returnRoute?Math.max(1420,Math.min(6800,routeLength(route.returnRoute)*4250))/speed:travel,offset={pick:travel+grab,land:travel+grab+320/speed+returnTravel*1.12,end:travel+grab+680/speed+returnTravel*1.12};if(!Number.isFinite(firstPick))throw Error('Unreachable pickup');const start=trafficStart(m.events,p,firstPick-offset.pick,offset,w,speed),grasp=start+travel,pick=start+offset.pick,depart=pick+320/speed,land=start+offset.land,end=start+offset.end;if(!Number.isFinite(pick))throw Error('Unreachable pickup');const e={...p,slot:at,start,grasp,pick,depart,land,end,visible:show};m.events.push(e);if(show){m.ants.push({...e,route,returnRoute:route.returnRoute||route});starts.set(p.id,start);}picks.set(p.id,pick);if(exposure)exposure.removed(p.i,pick);else{m.ready.set(p.i,pick);before[p.i]=-1;}}
+ const grab=180/speed,gap=Math.min(165,Math.max(65,4000/Math.max(1,counts.get(p.id))))/speed,firstPick=Math.max(earliest+travel+grab,(picks.get(p.id)??-Infinity)+gap,exposure?exposure.times[p.i]+grab+1:0),returnTravel=route?.returnRoute?Math.max(1420,Math.min(6800,routeLength(route.returnRoute)*4250))/speed:travel,offset={pick:travel+grab,depart:travel+grab+320/speed,land:travel+grab+320/speed+returnTravel*1.12,end:travel+grab+680/speed+returnTravel*1.12};if(!Number.isFinite(firstPick))throw Error('Unreachable pickup');const entry=!m.events.some(e=>e.id===p.id),{start,depart,land,end}=trafficPlan(m.events,p,firstPick-offset.pick,offset,w,speed,entry),grasp=start+travel,pick=start+offset.pick;if(!Number.isFinite(pick))throw Error('Unreachable pickup');const e={...p,slot:at,start,grasp,pick,depart,land,end,entry,visible:show};m.events.push(e);if(show){m.ants.push({...e,route,returnRoute:route.returnRoute||route});starts.set(p.id,start);}picks.set(p.id,pick);if(exposure)exposure.removed(p.i,pick);else{m.ready.set(p.i,pick);before[p.i]=-1;}}
  return {slot,arrive};}
 // A box counts ants still inside. Once an ant starts, its reservation is
 // transferred to the in-flight event; delivery no longer owns a box or slot.
 export function advanceMotion(m,t){const picked=[],returned=[],arrived=[],started=[];m.transfers=m.transfers.filter(a=>{if(a.arrive>t)return true;arrived.push(a);return false;});for(const e of m.events){if(!e.started&&e.start<=t){e.started=true;const b=m.boxes[e.slot];if(!b||b.id!==e.id||b.n<1)throw Error('Departure count mismatch');b.n--;started.push(e);if(!b.n)m.boxes[e.slot]=null;}if(!e.picked&&e.pick<=t){e.picked=true;m.left--;m.ready.delete(e.i);picked.push(e);}if(!e.returned&&e.end<=t){e.returned=true;returned.push(e);}}m.events=m.events.filter(e=>!e.returned);m.ants=m.ants.filter(a=>a.end>t);return {started,picked,returned,arrived,done:!m.events.length&&!m.transfers.length};}
 
 // Outbound and return have different origins: box and central hole.
-export function antPose(p,t){if(t<p.start||t>=p.end)return null;const phase=t<p.grasp?'outbound':t<p.depart?'pickup':t<p.land?'return':'deposit';const f=phase==='outbound'?(t-p.start)/(p.grasp-p.start):phase==='pickup'?1:phase==='return'?1-(t-p.depart)/(p.land-p.depart):0;const [x,y,a]=routeAt(phase==='return'||phase==='deposit'?(p.returnRoute||p.route):p.route,f),turn=phase==='pickup'?Math.max(0,Math.min(1,(t-p.pick)/(p.depart-p.pick))):phase==='outbound'?0:1;return {phase,x,y,angle:a+turn*Math.PI,cargo:t>=p.pick};}
+export function antPose(p,t){if(t<p.start||t>=p.end)return null;const phase=t<p.grasp?'outbound':t<p.depart?'pickup':t<p.land?'return':'deposit';const f=phase==='outbound'?(t-p.start)/(p.grasp-p.start):phase==='pickup'?1:phase==='return'?1-(t-p.depart)/(p.land-p.depart):0;const [x,y,a]=routeAt(phase==='return'||phase==='deposit'?(p.returnRoute||p.route):p.route,f),turn=phase==='pickup'?Math.max(0,Math.min(1,(t-p.pick)/(p.depart-p.pick))):phase==='outbound'?0:1;return {phase,x,y,angle:phase==='pickup'?a+Math.atan2(Math.sin(routeAt(p.returnRoute||p.route,1)[2]+Math.PI-a),Math.cos(routeAt(p.returnRoute||p.route,1)[2]+Math.PI-a))*turn:a+turn*Math.PI,cargo:t>=p.pick};}
 
 // Local traffic separation, in screen coordinates. A spatial hash restricts
 // work to nearby agents, and the caller bounds offsets to available space.
