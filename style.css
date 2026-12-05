@@ -23,3 +23,5 @@ main{--tile:clamp(34px,calc((100vw - 76px)/7),48px)}
 .gallery-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;margin:8px 0}.gallery-filter select,#gallery-jump{min-height:36px;font-size:12px;padding:4px 8px}#gallery-jump{max-width:70px}.gallery-nav{gap:4px}
 
 #game{position:relative}#flight-layer{position:absolute;left:0;pointer-events:none;z-index:3;display:block}.slot.box::after{content:'';position:absolute;top:3px;left:27%;width:46%;height:4px;border-radius:4px;background:#0004;border-top:1px solid #fff8;pointer-events:none}
+
+.picture canvas{background:#e8e4d7;border-radius:8px;image-rendering:pixelated}

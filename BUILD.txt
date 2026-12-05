@@ -1,3 +1,4 @@
-Ant Garden 0.1.20
-Source: 780652c60b0cbe082ba0599451355953eecbd50b
-Intermediate owner-test build at the primary address. 16 new motifs, independent-party scheduling, ordinary palette separation. Not full collision-free/iPhone acceptance or 300 new motifs.
+Ant Garden 0.1.21
+Source: db1b5ddd145e969869bfba4fa4957045975bc34b
+Intermediate owner-test build at primary address. Native 48-grid artwork, common gallery/game renderer, deeper cube faces, accessible same-color dispatch.
+36 wins and 12 real losing paths, 240 palette/style previews, 22 motion/route checks in JS isolation. Physical collision and device acceptance incomplete.
