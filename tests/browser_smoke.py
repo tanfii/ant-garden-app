@@ -77,6 +77,26 @@ with tempfile.TemporaryDirectory() as td:
             page.locator('#art-filter').select_option('all')
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
             print('PASS: all six 48-cell maps opened, 7–10 colors, correct capacity, old gallery available',flush=True)
+            # Actual 'fewer steps' regression: previous 3-color request could
+            # reject the toucan and other prepared art as dominated.
+            page.locator('#style-palette').select_option('few')
+            page.locator('.style-panel summary').click()
+            page.locator('#style-steps').select_option('less')
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            choose_first()
+            page.wait_for_timeout(250)
+            rec=record()
+            assert 3<=len(rec['level']['palette'])<=6
+            assert rec['level']['slots']==5
+            assert rec['level']['strategic']
+            page.locator('#board').screenshot(path=str(output/'few-less.png'))
+            page.locator('#back').click()
+            expect(page.locator('#gallery')).to_be_visible()
+            page.locator('#style-palette').select_option('simple')
+            page.locator('#style-steps').select_option('standard')
+            page.locator('.style-panel summary').click()
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            print('PASS: reduced-palette edge case through UI',flush=True)
             choose_first()
             initial=page.locator('#count').inner_text()
             page.screenshot(path=str(output/'48-game.png'),full_page=True)
