@@ -1,0 +1,106 @@
+"""Serve the exact public candidate files, unmodified, with real workers and IDB.
+Browser checks use DOM clicks and persisted certificates, not internal state injection.
+No physical iPhone claim. Run: python tests/browser_smoke.py
+"""
+import functools, http.server, pathlib, tempfile, threading, time, json
+from playwright.sync_api import sync_playwright, expect
+root=pathlib.Path(__file__).resolve().parents[1]
+output=root/'browser-evidence'
+output.mkdir(exist_ok=True)
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*a): pass
+with tempfile.TemporaryDirectory() as td:
+    pathlib.Path(td,'ant-garden-app').symlink_to(root,target_is_directory=True)
+    server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=td))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    url=f'http://127.0.0.1:{server.server_port}/ant-garden-app/'
+    with sync_playwright() as p:
+        browser=p.chromium.launch(args=['--no-sandbox'])
+        context=browser.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True)
+        page=context.new_page()
+        page.set_default_timeout(60000)
+        errors=[]
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        def record():
+            return page.evaluate("""async()=>{const d=await new Promise((ok,err)=>{let r=indexedDB.open('ant-garden');r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error)});return await new Promise((ok,err)=>{let r=d.transaction('data').objectStore('data').get('game');r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error)})}""")
+        def speed(v):
+            page.locator('#settings').click()
+            page.locator('#ant-speed').fill(str(v))
+            page.locator('#ant-speed').dispatch_event('change')
+            page.locator('#close').click()
+        def choose_first():
+            page.locator('.picture[data-ready="1"]').first.click()
+            expect(page.locator('#game')).to_be_visible(timeout=60000)
+            page.wait_for_function("""()=>document.getElementById('count').textContent.includes('блоков')""")
+        def step(col):
+            button=page.locator(f'#queues button[data-col="{col}"]')
+            expect(button).to_be_enabled(timeout=90000)
+            button.click()
+        def settled():
+            page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
+        try:
+            page.goto(url)
+            expect(page.locator('header small')).to_contain_text('0.1.24')
+            expect(page.locator('footer')).to_contain_text('0.1.24')
+            expect(page.locator('#size')).to_have_value('48')
+            expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            page.screenshot(path=str(output/'48-gallery.png'),full_page=True)
+            choose_first()
+            initial=page.locator('#count').inner_text()
+            page.screenshot(path=str(output/'48-game.png'),full_page=True)
+            page.wait_for_timeout(300)
+            rec=record()
+            assert rec and rec['level']['w']==48 and rec['level']['h']==48
+            assert rec['level']['slots']==5
+            assert rec['level']['strategic']
+            # Click actual legal heads, observe actual nonempty motion canvas.
+            speed(4)
+            seq=rec['level']['solution']
+            for col in seq[:3]: step(col)
+            page.wait_for_function("""()=>{const c=document.getElementById('flight-layer');if(!c||c.width<=1)return false;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false}""",timeout=15000)
+            page.screenshot(path=str(output/'48-traffic.png'),full_page=True)
+            settled()
+            after=page.locator('#count').inner_text()
+            assert after!=initial
+            page.wait_for_timeout(300)
+            print('48 real moves, count:',initial,'->',after,flush=True)
+            # IndexedDB resume and offline Service Worker shell.
+            context.set_offline(True)
+            page.reload()
+            expect(page.locator('#resume')).to_be_visible(timeout=60000)
+            page.locator('#resume').click()
+            expect(page.locator('#game')).to_be_visible()
+            expect(page.locator('#count')).to_have_text(after)
+            page.locator('#hint').click()
+            expect(page.locator('#queues button.highlight')).to_be_visible()
+            page.locator('#queues button.highlight').click()
+            settled()
+            assert page.locator('#count').inner_text()!=after
+            context.set_offline(False)
+            page.locator('#back').click()
+            expect(page.locator('#gallery')).to_be_visible()
+            # Complete actual 16-cell level using its persisted certified path.
+            page.locator('#size').select_option('16')
+            page.locator('#difficulty').select_option('easy')
+            choose_first()
+            page.wait_for_timeout(300)
+            rec=record()
+            assert rec['level']['w']==16
+            for col in rec['level']['solution']: step(col)
+            settled()
+            expect(page.locator('#count')).to_have_text('0 блоков')
+            expect(page.locator('#status')).to_contain_text('Картина разобрана')
+            page.screenshot(path=str(output/'16-win.png'),full_page=True)
+            print('16 real UI win, moves:',len(rec['level']['solution']),flush=True)
+            assert not errors,errors
+            print('PASS: real browser shell/gallery/48 moves/worker/offline/IDB resume/16 victory',flush=True)
+        except Exception:
+            page.screenshot(path=str(output/'failure.png'),full_page=True)
+            print('page errors:',errors,flush=True)
+            print('notice:',page.locator('#notice').inner_text(),flush=True)
+            raise
+        finally:
+            context.close()
+            browser.close()
+    server.shutdown()

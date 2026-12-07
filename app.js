@@ -125,17 +125,21 @@ function draw(t=motionNow()){
 function routeTo(board,p,slot,ready,earliest){
  const w=level.w,h=level.h,W=w+2,H=h+2,N=W*H,parent=new Int32Array(N),q=new Int32Array(N),dest=(Math.floor(p.i/w)+1)*W+p.i%w+1;
  const g=geometry(),n=canvas.width,origin=spawnPoint(slot),bottom=x=>(H-1)*W+Math.min(w,Math.max(1,Math.round((x*n-g.x)/g.k+.5))),portal=bottom(PORTAL.x);
- function search(start,cutoff){parent.fill(-1);let head=0,tail=1;q[0]=start;parent[start]=start;
+ function search(start,cutoff,bottomY){parent.fill(-1);let head=0,tail=1;q[0]=start;parent[start]=start;
   function visit(i,from){if(parent[i]>=0)return;const x=i%W,y=Math.floor(i/W);if(i!==dest&&x>0&&x<W-1&&y>0&&y<H-1){const cell=(y-1)*w+x-1;if(board[cell]>=0||(ready.get(cell)||0)>cutoff)return;}parent[i]=from;q[tail++]=i;}
   while(head<tail&&parent[dest]<0){const i=q[head++];if(i%W)visit(i-1,i);if(i%W<W-1)visit(i+1,i);if(i>=W)visit(i-W,i);if(i<N-W)visit(i+W,i);}
-  if(parent[dest]<0)return null;const pts=[],times=[];for(let i=dest;;i=parent[i]){const xx=i%W,yy=Math.floor(i/W);times.push(i!==dest&&xx>0&&xx<W-1&&yy>0&&yy<H-1?ready.get((yy-1)*w+xx-1)||0:0);pts.push([xx===0?.018:xx===W-1?.982:(g.x+(xx-.5)*g.k)/n,yy===0?.016:yy===H-1?.855:(g.y+(yy-.5)*g.k)/n]);if(i===start)break;}pts.reverse();times.reverse();return {pts,times};
+  if(parent[dest]<0)return null;const pts=[],times=[];for(let i=dest;;i=parent[i]){const xx=i%W,yy=Math.floor(i/W);times.push(i!==dest&&xx>0&&xx<W-1&&yy>0&&yy<H-1?ready.get((yy-1)*w+xx-1)||0:0);pts.push([xx===0?.018:xx===W-1?.982:(g.x+(xx-.5)*g.k)/n,yy===0?.016:yy===H-1?bottomY:(g.y+(yy-.5)*g.k)/n]);if(i===start)break;}pts.reverse();times.reverse();return {pts,times};
  }
- const entry=bottom(origin[0]),out=search(entry,earliest)||search(entry,Infinity);if(!out)throw Error('No exterior route');
+ // The lower board edge is at or above .80. Use separate exterior tracks:
+ // empty ants enter through lateral gates; loaded ants converge below them.
+ // Inside the board the existing accessible-cell search remains unchanged.
+ const laneX=origin[0]<.5?.23:.77,outY=.815,returnY=.87;
+ const entry=bottom(laneX),out=search(entry,earliest,outY)||search(entry,Infinity,outY);if(!out)throw Error('No exterior route');
  // Return uses its own BFS from the hole, never the box's entry. Any cell
  // on this route is ready no later than the last outbound dependency.
- const ret=search(portal,Math.max(earliest,...out.times));if(!ret)throw Error('No route to hole');
- const pts=out.pts,laneX=origin[0]<.49?Math.min(origin[0],.36):origin[0]>.51?Math.max(origin[0],.64):slot%2?.64:.36;
- pts.unshift(origin,[origin[0],1.01],[laneX,.98],[laneX,.88]);pts.readyTimes=[0,0,0,0,...out.times];
+ const ret=search(portal,Math.max(earliest,...out.times),returnY);if(!ret)throw Error('No route to hole');
+ const pts=out.pts;
+ pts.unshift(origin,[origin[0],1.01],[laneX,.98],[laneX,outY]);pts.readyTimes=[0,0,0,0,...out.times];
  pts.returnRoute=[[PORTAL.x,PORTAL.y],[PORTAL.x,.89],...ret.pts];return pts;
 }
 function finish(){if(anim)cancelAnimationFrame(anim);anim=0;motion=null;for(const g of ghosts.values())g.remove();ghosts.clear();for(const a of queueMoves)a.cancel();queueMoves.clear();if(s&&view){refreshPixels();renderUI();draw();}}
