@@ -40,12 +40,43 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.24')
-            expect(page.locator('footer')).to_contain_text('0.1.24')
+            expect(page.locator('header small')).to_contain_text('0.1.25')
+            expect(page.locator('footer')).to_contain_text('0.1.25')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
             page.screenshot(path=str(output/'48-gallery.png'),full_page=True)
+            # Inspect all six exact new maps in real UI, not just the first.
+            titles=page.locator('.picture span').all_text_contents()
+            assert len(titles)==6 and titles[0]=='Тукан на ветке',titles
+            for i,title in enumerate(titles):
+                page.locator('.picture[data-ready="1"]').nth(i).click()
+                expect(page.locator('#game')).to_be_visible(timeout=60000)
+                expect(page.locator('#levelName')).to_have_text(title)
+                page.wait_for_timeout(250)
+                rec=record()
+                assert rec['level']['w']==48 and rec['level']['h']==48
+                assert rec['level']['slots']==5
+                assert 7<=len(rec['level']['palette'])<=10
+                assert bool(rec['level'].get('strategic',False))==(i%2==0)
+                # Screenshot exact board at device scale; no promo substitution.
+                page.locator('#board').screenshot(path=str(output/f'art-{i+1}-cube.png'))
+                page.locator('#settings').click()
+                page.locator('#block-look').select_option('flat')
+                page.locator('#close').click()
+                page.locator('#board').screenshot(path=str(output/f'art-{i+1}-flat.png'))
+                page.locator('#settings').click()
+                page.locator('#block-look').select_option('cube')
+                page.locator('#close').click()
+                page.locator('#back').click()
+                expect(page.locator('#gallery')).to_be_visible()
+                expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            # Previous gallery still includes the existing 48-grid maps.
+            page.locator('#art-filter').select_option('previous')
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            page.locator('#art-filter').select_option('all')
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            print('PASS: all six 48-cell maps opened, 7–10 colors, correct capacity, old gallery available',flush=True)
             choose_first()
             initial=page.locator('#count').inner_text()
             page.screenshot(path=str(output/'48-game.png'),full_page=True)
