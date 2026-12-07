@@ -141,3 +141,27 @@ export function spreadAnts(items,allow=()=>true){
  }
  return items;
 }
+
+// A second local pass for actual body segments and carried squares. Unlike the
+// center-radius pass it can distinguish a loaded ant from its trailing body.
+// Every proposed displacement is bounded by the existing mobility envelope
+// and must not increase penetration of still-present blocks.
+export function separateFootprints(items,allow,geometry,boardCost,margin=1.5){
+ if(items.length<2)return items;
+ const bodies=items.map(v=>geometry(v)),costs=items.map(v=>boardCost(v));
+ function penetration(a,b){
+  const dx=a.x-b.x,dy=a.y-b.y;
+  if(!a.s&&!b.s){const dist=Math.hypot(dx,dy),depth=a.r+b.r+margin-dist;return depth>0?(dist?[dx/dist,dy/dist,depth]:[1,0,depth]):null;}
+  if(a.s&&b.s){const x=(a.s+b.s)/2+margin-Math.abs(dx),y=(a.s+b.s)/2+margin-Math.abs(dy);if(x<=0||y<=0)return null;return x<y?[Math.sign(dx)||1,0,x]:[0,Math.sign(dy)||1,y];}
+  if(a.s){const q=penetration(b,a);return q?[-q[0],-q[1],q[2]]:null;}
+  const sx=Math.max(-b.s/2,Math.min(b.s/2,dx)),sy=Math.max(-b.s/2,Math.min(b.s/2,dy)),x=dx-sx,y=dy-sy,d=Math.hypot(x,y);
+  if(d){const depth=a.r+margin-d;return depth>0?[x/d,y/d,depth]:null;}
+  const ex=b.s/2-Math.abs(dx),ey=b.s/2-Math.abs(dy);return ex<ey?[Math.sign(dx)||1,0,ex+a.r+margin]:[0,Math.sign(dy)||1,ey+a.r+margin];
+ }
+ function shift(i,dx,dy){const q=items[i];if(!q.mobility)return;const ox=q.x,oy=q.y;let x=ox+dx,y=oy+dy,dist=Math.hypot(x-q.baseX,y-q.baseY);if(dist>q.limit){x=q.baseX+(x-q.baseX)*q.limit/dist;y=q.baseY+(y-q.baseY)*q.limit/dist;}if(!allow(q,x,y))return;q.x=x;q.y=y;const c=boardCost(q);if(c>costs[i]+1e-6){q.x=ox;q.y=oy;return;}costs[i]=c;bodies[i]=geometry(q);}
+ for(let pass=0;pass<3;pass++)for(let i=0;i<items.length;i++)for(let j=0;j<i;j++){
+  const a=items[i],b=items[j];if(Math.hypot(a.x-b.x,a.y-b.y)>4*(a.rr+b.rr))continue;let worst=null;for(const x of bodies[i])for(const y of bodies[j]){const v=penetration(x,y);if(v&&(!worst||v[2]>worst[2]))worst=v;}if(!worst||!a.mobility&&!b.mobility)continue;
+  const [x,y,depth]=worst,weight=a.mobility+b.mobility,step=Math.min(depth*.8,Math.max(a.rr,b.rr)*.6);shift(i,x*step*a.mobility/weight,y*step*a.mobility/weight);shift(j,-x*step*b.mobility/weight,-y*step*b.mobility/weight);
+ }
+ return items;
+}

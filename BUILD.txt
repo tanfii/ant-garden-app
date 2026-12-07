@@ -1,5 +1,5 @@
-Ant Garden 0.1.25
-Source: 3e96a45695ad7a480eb8cd86e435c0df79d84093
-Intermediate owner-test build at primary address.
-Six 48-grid illustrated adaptations, 3 strategic maps, old art IDs retained. 120 standard previews, 168 verified wins, 120 witnessed losses, 8116 moves. Actual browser all six game boards, both relief modes, old gallery, UI moves, offline resume, 16-grid win: https://github.com/tanfii/ant-garden-app/actions/runs/47914181717. Final fine-tuning worker: all 1080 isolated preview checks passed and all 120 standard preview arrays identical to browser-tested candidate; exact final browser run 47915237578 not yet confirmed at publication.
-60 fine-tuning strategic cases (4 unique reduced-color topologies) lack losing witness; legal level and capacity maintained, no strategic badge. Rich modes may have fewer colors than nominal range. No new movement change, no 300 independent motifs completed, no physical iPhone test or human artistic acceptance.
+Ant Garden 0.1.26
+Source: 48efe97f7a8e73fdf4d3d0c48d91e1c81396ee99
+Browser-tested public candidate: 36df5d97f02852a6aeaf35972129d4e2eec6a696
+Browser workflow: https://github.com/tanfii/ant-garden-app/actions/runs/47933836733
+26/26 native Node motion/route/footprint tests. Real Chromium: all six 48-cell maps, two relief modes, legacy gallery, reduced palette, normal-speed traffic recording, actual 48 UI moves 1100->991 blocks, offline resume, 16-grid win, no page errors. Conservative numerical checks: 15 scenarios, 1268 individual deliveries; inter-agent overlap frames 5525->543, unchanged timings. Occupied-board overlaps, lateral jitter, same-box flow gaps, artistic acceptance and 300 independent motifs remain incomplete. No physical iPhone test. Art and difficulty unchanged from 0.1.25.
