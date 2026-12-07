@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as td:
             for i,title in enumerate(titles):
                 page.locator('.picture[data-ready="1"]').nth(i).click()
                 expect(page.locator('#game')).to_be_visible(timeout=60000)
-                expect(page.locator('#levelName')).to_have_text(title)
+                expect(page.locator('#levelName')).to_have_text(title+(' · Стратегия' if i%2==0 else ''))
                 page.wait_for_timeout(250)
                 rec=record()
                 assert rec['level']['w']==48 and rec['level']['h']==48
