@@ -1,4 +1,4 @@
-name: Browser acceptance 0.1.25
+name: Browser acceptance 0.1.26
 on:
   push:
     branches: ['test/browser-0.1.24']
@@ -12,11 +12,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: python -m pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
+      - run: |
+          ln -s . dist
+          node --test tests/motion.test.mjs tests/route.test.mjs tests/footprint.test.mjs
+          rm dist
       - run: python tests/browser_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-evidence
-          path: browser-evidence/*.png
+          path: |
+            browser-evidence/*.png
+            browser-evidence/*.webm
           retention-days: 1
           if-no-files-found: ignore

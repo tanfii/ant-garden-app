@@ -1,4 +1,4 @@
-import {state,move,legal,won} from './core.js';import {artNames,artComplexity,artSizes,archiveCount,curatedStart,newStart,designedStart,illustratedStart,paint,sample} from './art.js';import {createMotion,freeSlot,appendMotion,advanceMotion,routeAt,antPose,spreadAnts} from './motion.js';
+import {state,move,legal,won} from './core.js';import {artNames,artComplexity,artSizes,archiveCount,curatedStart,newStart,designedStart,illustratedStart,paint,sample} from './art.js';import {createMotion,freeSlot,appendMotion,advanceMotion,routeAt,antPose,spreadAnts,separateFootprints} from './motion.js';
 const $=id=>document.getElementById(id),hex=c=>'#'+c.toString(16).padStart(6,'0'),canvas=$('board'),ctx=canvas.getContext('2d',{alpha:true}),grid=document.createElement('canvas'),gc=grid.getContext('2d',{alpha:true});let level=null,s=null,history=[],name='',worker=null,pending=null,job=0,anim=0,motion=null,lastFrame=0,ghosts=new Map(),queueMoves=new Set(),busy=false,db=null,saved=null,speed=1,highlight=-1,hintMessage='',view=null,settings={sound:false,haptic:true,relax:false,fps:30,antSpeed:1,blockLook:"cube",style:{mode:"game",contour:"medium",steps:"standard",clarity:"high",palette:"simple"}},audio=null,metrics={maxFrame:0,moves:0,ms:0};
 // All motion times are on a virtual clock; changing speed keeps in-flight progress continuous.
 let clockReal=performance.now(),clockTime=clockReal;
@@ -105,6 +105,20 @@ function cargoPlacement(p,t,pose,k,n,r,xx,yy){const {phase,x,y,angle}=pose,homeX
 function antVisual(p,t,k,n,r,serial){const pose=antPose(p,t);if(!pose)return null;const {phase,x,y,angle}=pose;let xx=x*n,yy=y*n;const near=phase==='outbound'?Math.max(0,1-(p.grasp-t)/240):phase==='pickup'?1:phase==='return'?Math.max(0,1-(t-p.depart)/240):0;if(near>0){const heading=routeAt(p.route,1)[2];xx-=Math.cos(heading)*r*1.35*near;yy-=Math.sin(heading)*r*1.35*near;}
  const scale=phase==='outbound'?.35+.65*unit((t-p.start)/270):phase==='return'?.45+.55*unit((p.land-t)/330):phase==='deposit'?.45*(1-unit((t-p.land)/(p.end-p.land))):1,rr=r*scale;
  const mobility=phase==='outbound'?unit((t-p.start)/350)*unit((p.grasp-t)/350):phase==='return'?unit((t-p.depart)/350)*unit((p.land-t)/420):0;return {p,pose,scale,rr,radius:rr+(pose.cargo?k*.22:0),serial,x:xx,y:yy,baseX:xx,baseY:yy,mobility,limit:r*1.7*mobility};}
+// Conservative body cores match the ellipses in antSprite; cargo uses the
+// actual animated square, including the pickup turn and final portal approach.
+function antFootprint(a,t,k,n,r){
+ const angle=a.pose.angle+Math.PI/2,shapes=[[17,10,13],[1,6.5,7],[-13,11,11]].map(([y,rx,ry])=>{const z=y*a.rr*3.24/76;return {x:a.x-z*Math.sin(angle),y:a.y+z*Math.cos(angle),r:Math.min(rx*a.rr*1.92/48,ry*a.rr*3.24/76)};});
+ const c=cargoPlacement(a.p,t,a.pose,k,n,r,a.x,a.y);if(c&&c.alpha>0)shapes.push({x:c.cx,y:c.cy,s:c.size});return shapes;
+}
+function occupiedPenetration(a,shapes,rgba,w,h,x,y,k){
+ let max=0;
+ for(const q of shapes){const radius=q.s?q.s/2:q.r,loX=Math.max(0,Math.floor((q.x-radius-x)/k)),hiX=Math.min(w-1,Math.floor((q.x+radius-x)/k)),loY=Math.max(0,Math.floor((q.y-radius-y)/k)),hiY=Math.min(h-1,Math.floor((q.y+radius-y)/k));
+  for(let row=loY;row<=hiY;row++)for(let col=loX;col<=hiX;col++){const i=row*w+col;if(i===a.p.i||!rgba[i*4+3])continue;const dx=Math.abs(q.x-x-(col+.5)*k),dy=Math.abs(q.y-y-(row+.5)*k);
+   const p=q.s?Math.min((q.s+k)/2-dx,(q.s+k)/2-dy):q.r-Math.hypot(Math.max(0,dx-k/2),Math.max(0,dy-k/2));max=Math.max(max,p);}
+ }
+ return max;
+}
 function drawAnt(p,t,k,n,r,g,v){const {pose,scale,rr,x:xx,y:yy}=v,{phase,x,y,angle,cargo}=pose,rgb=level.palette[p.color],frame=phase==='pickup'||phase==='deposit'?0:Math.floor(t/95)%4;
  g.save();g.translate(xx,yy);g.rotate(angle+Math.PI/2);g.fillStyle='#120f183f';g.beginPath();g.ellipse(1.6*scale,3.6*scale,rr*.68,rr*1.34,0,0,Math.PI*2);g.fill();g.imageSmoothingEnabled=true;g.drawImage(antSprite(rgb,frame),-rr*.96,-rr*1.62,rr*1.92,rr*3.24);g.restore();
  if(phase==='pickup'&&!cargo){const cx=x*n,cy=y*n,u=(t-p.grasp)/(p.pick-p.grasp),j=Math.sin(u*Math.PI*4)*Math.min(k*.18,r*.16);g.save();g.strokeStyle='#fff9ed';g.lineWidth=Math.max(1,k*.15);g.strokeRect(cx-k/2+j,cy-k/2,k,k);g.drawImage(cargoSprite(rgb),cx-k*.5+j,cy-k*.5,k,k);g.restore();}
@@ -119,7 +133,7 @@ function draw(t=motionNow()){
   const {angle,phase}=v.pose,side=(phase==='return'||phase==='outbound')?r*.72*v.mobility:0,dx=-Math.sin(angle)*side,dy=Math.cos(angle)*side;
   if(allow(v,v.x+dx,v.y+dy)){v.x+=dx;v.y+=dy;}items.push(v);
  }
- spreadAnts(items,allow);items.sort((a,b)=>a.y-b.y||a.serial-b.serial);for(const v of items)drawAnt(v.p,t,k,n,r,g,v);
+ spreadAnts(items,allow);const footprint=v=>antFootprint(v,t,k,n,r);separateFootprints(items,allow,footprint,v=>occupiedPenetration(v,footprint(v),view.data,level.w,level.h,x,y,k),r*1.5/17);items.sort((a,b)=>a.y-b.y||a.serial-b.serial);for(const v of items)drawAnt(v.p,t,k,n,r,g,v);
 }
 // Route a representative ant through accessible cells to the common entrance.
 function routeTo(board,p,slot,ready,earliest){

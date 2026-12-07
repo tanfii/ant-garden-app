@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as td:
     url=f'http://127.0.0.1:{server.server_port}/ant-garden-app/'
     with sync_playwright() as p:
         browser=p.chromium.launch(args=['--no-sandbox'])
-        context=browser.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True)
+        context=browser.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True,record_video_dir=str(output),record_video_size={'width':390,'height':844})
         page=context.new_page()
         page.set_default_timeout(60000)
         errors=[]
@@ -40,8 +40,8 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.25')
-            expect(page.locator('footer')).to_contain_text('0.1.25')
+            expect(page.locator('header small')).to_contain_text('0.1.26')
+            expect(page.locator('footer')).to_contain_text('0.1.26')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
@@ -106,9 +106,18 @@ with tempfile.TemporaryDirectory() as td:
             assert rec['level']['slots']==5
             assert rec['level']['strategic']
             # Click actual legal heads, observe actual nonempty motion canvas.
-            speed(4)
+            # Record actual sustained motion at normal speed before speeding
+            # through the functional regression. Video is not a collision proof.
+            speed(1)
             seq=rec['level']['solution']
-            for col in seq[:3]: step(col)
+            step(seq[0])
+            page.wait_for_timeout(4500)
+            step(seq[1])
+            page.wait_for_timeout(1200)
+            step(seq[2])
+            page.wait_for_timeout(16000)
+            page.screenshot(path=str(output/'48-normal-speed-traffic.png'),full_page=True)
+            speed(4)
             page.wait_for_function("""()=>{const c=document.getElementById('flight-layer');if(!c||c.width<=1)return false;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false}""",timeout=15000)
             page.screenshot(path=str(output/'48-traffic.png'),full_page=True)
             settled()
