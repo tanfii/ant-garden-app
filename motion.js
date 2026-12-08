@@ -165,3 +165,30 @@ export function separateFootprints(items,allow,geometry,boardCost,margin=1.5){
  }
  return items;
 }
+
+// Keep a recent feasible lateral correction when the stateless solver jumps.
+// This never alters the trajectory clock, pickup anchors or the game state.
+// A previous offset is a preference, not permission to move through a block
+// or deepen any of the sampled body/cargo contacts.
+export function stabilizeOffsets(memory,items,t,allow,geometry,boardCost,rate,revision){
+ const dt=t-memory.t,previous=memory.revision===revision&&dt>0&&dt<=150?memory.offsets:null;
+ function penetration(a,b){const x=Math.abs(a.x-b.x),y=Math.abs(a.y-b.y);if(a.s&&b.s)return Math.min((a.s+b.s)/2-x,(a.s+b.s)/2-y);if(a.s)return penetration(b,a);if(b.s)return a.r-Math.hypot(Math.max(0,x-b.s/2),Math.max(0,y-b.s/2));return a.r+b.r-Math.hypot(x,y);}
+ function overlap(a,b){let v=0;for(const x of a)for(const y of b)v=Math.max(v,penetration(x,y));return v;}
+ if(previous){
+  const shapes=items.map(geometry),costs=items.map(boardCost),maxStep=rate*dt/1000;
+  for(let i=0;i<items.length;i++){
+   const a=items[i],old=previous.get(a.p.i);if(!old||!a.mobility)continue;
+   const x=a.x,y=a.y,ox=x-a.baseX,oy=y-a.baseY,dx=ox-old[0],dy=oy-old[1],distance=Math.hypot(dx,dy);
+   if(distance<=maxStep)continue;
+   const limits=shapes.map((b,j)=>j===i?0:overlap(shapes[i],b)),ratio=maxStep/distance;
+   for(const fraction of [ratio,.5+.5*ratio,.75+.25*ratio]){
+    const nx=old[0]+dx*fraction,ny=old[1]+dy*fraction;if(Math.hypot(nx,ny)>a.limit+1e-6)continue;
+    if(!allow(a,a.baseX+nx,a.baseY+ny))continue;
+    a.x=a.baseX+nx;a.y=a.baseY+ny;const candidate=geometry(a),cost=boardCost(a);
+    if(cost<=costs[i]+1e-6&&shapes.every((b,j)=>j===i||overlap(candidate,b)<=limits[j]+1e-6)){shapes[i]=candidate;costs[i]=cost;break;}
+    a.x=x;a.y=y;
+   }
+  }
+ }
+ memory.offsets=new Map(items.map(a=>[a.p.i,[a.x-a.baseX,a.y-a.baseY]]));memory.revision=revision;memory.t=t;return items;
+}

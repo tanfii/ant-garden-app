@@ -40,8 +40,8 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.26')
-            expect(page.locator('footer')).to_contain_text('0.1.26')
+            expect(page.locator('header small')).to_contain_text('0.1.27')
+            expect(page.locator('footer')).to_contain_text('0.1.27')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
@@ -109,6 +109,9 @@ with tempfile.TemporaryDirectory() as td:
             # Record actual sustained motion at normal speed before speeding
             # through the functional regression. Video is not a collision proof.
             speed(1)
+            page.locator('#settings').click()
+            page.locator('#fps').select_option('60')
+            page.locator('#close').click()
             seq=rec['level']['solution']
             step(seq[0])
             page.wait_for_timeout(4500)
@@ -117,11 +120,20 @@ with tempfile.TemporaryDirectory() as td:
             step(seq[2])
             page.wait_for_timeout(16000)
             page.screenshot(path=str(output/'48-normal-speed-traffic.png'),full_page=True)
+            page.locator('#settings').click()
+            print('60 FPS actual animation diagnostics:',page.locator('#diagnostics').inner_text(),flush=True)
+            page.locator('#fps').select_option('30')
+            page.locator('#close').click()
+            speed(.35)
+            page.wait_for_timeout(1600)
             speed(4)
             page.wait_for_function("""()=>{const c=document.getElementById('flight-layer');if(!c||c.width<=1)return false;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false}""",timeout=15000)
             page.screenshot(path=str(output/'48-traffic.png'),full_page=True)
             settled()
             after=page.locator('#count').inner_text()
+            page.locator('#settings').click()
+            print('Full traffic actual animation diagnostics:',page.locator('#diagnostics').inner_text(),flush=True)
+            page.locator('#close').click()
             assert after!=initial
             page.wait_for_timeout(300)
             print('48 real moves, count:',initial,'->',after,flush=True)
