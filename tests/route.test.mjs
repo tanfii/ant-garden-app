@@ -117,3 +117,22 @@ test('lateral entry and lower loaded approach use distinct exterior tracks witho
   }
  }
 });
+
+test('open field actually contains diagonal steps; both side cells must be free and ready',()=>{
+ const w=16,h=16,{routeTo,geometry}=createRoutes(w,h,5),g=geometry();
+ const center=5*w+13,b=new Int16Array(w*h).fill(-1);b[center]=1;
+ const r=routeTo(b,{i:center},0,new Map(),0);
+ const index=([x,y])=>[Math.floor((x*100-g.x)/g.k),Math.floor((y*100-g.y)/g.k)];
+ function check(route,board,ready,cutoff){
+  let count=0;
+  for(let j=1;j<route.length;j++){
+   const [x,y]=index(route[j-1]),[xx,yy]=index(route[j]);
+   if(x<0||x>=w||y<0||y>=h||xx<0||xx>=w||yy<0||yy>=h||Math.abs(x-xx)!==1||Math.abs(y-yy)!==1)continue;
+   count++;for(const k of [y*w+xx,yy*w+x]){assert.equal(board[k],-1);assert((ready.get(k)||0)<=cutoff);}
+  }return count;
+ }
+ assert(check(r,b,new Map(),0)>0,'outbound lacks diagonal');assert(check(r.returnRoute,b,new Map(),0)>0,'return lacks diagonal');
+ for(let i=0;i<30;i++){const board=b.slice(),ready=new Map();for(let j=0;j<w*h;j++)if(j!==center&&((j*37+i*19)%23)<5)board[j]=1;else if(j!==center&&(j+i)%7===0)ready.set(j,100);
+  try{const r=routeTo(board,{i:center},0,ready,100);check(r,board,ready,100);check(r.returnRoute,board,ready,100);}catch(e){if(!String(e).includes('No exterior route'))throw e;}
+ }
+});

@@ -40,8 +40,8 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.27')
-            expect(page.locator('footer')).to_contain_text('0.1.27')
+            expect(page.locator('header small')).to_contain_text('0.1.28')
+            expect(page.locator('footer')).to_contain_text('0.1.28')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
@@ -118,6 +118,17 @@ with tempfile.TemporaryDirectory() as td:
             step(seq[1])
             page.wait_for_timeout(1200)
             step(seq[2])
+            # Toucan has matching color sources among the first five certified
+            # moves. Observe both distinct box ids losing their ants via DOM.
+            step(seq[3])
+            step(seq[4])
+            def same_color_pairs():
+                return page.evaluate("""()=>{const a=[...document.querySelectorAll('#slots [data-id]')].map(e=>({id:e.dataset.id,color:e.dataset.color,n:+e.querySelector('b').textContent}));return a.filter(x=>a.some(y=>x.id!==y.id&&x.color===y.color))}""")
+            pair=same_color_pairs()
+            assert len(pair)>=2,pair
+            before_counts={b['id']:b['n'] for b in pair}
+            page.wait_for_function("""old=>Object.entries(old).every(([id,n])=>{const e=document.querySelector('#slots [data-id="'+id+'"]');return !e||+e.querySelector('b').textContent<n})""",arg=before_counts,timeout=14000)
+            print('PASS: two distinct same-color boxes both release actual ants',before_counts,flush=True)
             page.wait_for_timeout(16000)
             page.screenshot(path=str(output/'48-normal-speed-traffic.png'),full_page=True)
             page.locator('#settings').click()

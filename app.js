@@ -140,9 +140,10 @@ function routeTo(board,p,slot,ready,earliest){
  const w=level.w,h=level.h,W=w+2,H=h+2,N=W*H,parent=new Int32Array(N),q=new Int32Array(N),dest=(Math.floor(p.i/w)+1)*W+p.i%w+1;
  const g=geometry(),n=canvas.width,origin=spawnPoint(slot),bottom=x=>(H-1)*W+Math.min(w,Math.max(1,Math.round((x*n-g.x)/g.k+.5))),portal=bottom(PORTAL.x);
  function search(start,cutoff,bottomY){parent.fill(-1);let head=0,tail=1;q[0]=start;parent[start]=start;
-  function visit(i,from){if(parent[i]>=0)return;const x=i%W,y=Math.floor(i/W);if(i!==dest&&x>0&&x<W-1&&y>0&&y<H-1){const cell=(y-1)*w+x-1;if(board[cell]>=0||(ready.get(cell)||0)>cutoff)return;}parent[i]=from;q[tail++]=i;}
-  while(head<tail&&parent[dest]<0){const i=q[head++];if(i%W)visit(i-1,i);if(i%W<W-1)visit(i+1,i);if(i>=W)visit(i-W,i);if(i<N-W)visit(i+W,i);}
-  if(parent[dest]<0)return null;const pts=[],times=[];for(let i=dest;;i=parent[i]){const xx=i%W,yy=Math.floor(i/W);times.push(i!==dest&&xx>0&&xx<W-1&&yy>0&&yy<H-1?ready.get((yy-1)*w+xx-1)||0:0);pts.push([xx===0?.018:xx===W-1?.982:(g.x+(xx-.5)*g.k)/n,yy===0?.016:yy===H-1?bottomY:(g.y+(yy-.5)*g.k)/n]);if(i===start)break;}pts.reverse();times.reverse();return {pts,times};
+  function pass(i,target=false){const x=i%W,y=Math.floor(i/W);if(target&&i===dest)return true;if(x===0||x===W-1||y===0||y===H-1)return true;const cell=(y-1)*w+x-1;return board[cell]<0&&(ready.get(cell)||0)<=cutoff;}
+  function visit(i,from){if(parent[i]>=0||!pass(i,true))return;parent[i]=from;q[tail++]=i;}
+  while(head<tail&&parent[dest]<0){const i=q[head++];if(i%W)visit(i-1,i);if(i%W<W-1)visit(i+1,i);if(i>=W)visit(i-W,i);if(i<N-W)visit(i+W,i);const x=i%W,y=Math.floor(i/W);for(const dx of [-1,1])for(const dy of [-1,1]){if(x+dx<0||x+dx>=W||y+dy<0||y+dy>=H)continue;const a=i+dx,b=i+dy*W,j=a+dy*W;if(pass(a)&&pass(b))visit(j,i);}}
+  if(parent[dest]<0)return null;const pts=[],times=[];for(let i=dest;;i=parent[i]){const xx=i%W,yy=Math.floor(i/W);const time=j=>{const x=j%W,y=Math.floor(j/W);return j!==dest&&x>0&&x<W-1&&y>0&&y<H-1?ready.get((y-1)*w+x-1)||0:0;};const prev=parent[i],dx=i%W-prev%W,dy=Math.floor(i/W)-Math.floor(prev/W);times.push(Math.max(time(i),dx&&dy?Math.max(time(prev+dx),time(prev+dy*W)):0));pts.push([xx===0?.018:xx===W-1?.982:(g.x+(xx-.5)*g.k)/n,yy===0?.016:yy===H-1?bottomY:(g.y+(yy-.5)*g.k)/n]);if(i===start)break;}pts.reverse();times.reverse();return {pts,times};
  }
  // The lower board edge is at or above .80. Use separate exterior tracks:
  // empty ants enter through lateral gates; loaded ants converge below them.
