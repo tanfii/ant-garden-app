@@ -1,4 +1,4 @@
-import {state,move,legal,won} from './core.js';import {artNames,artComplexity,artSizes,archiveCount,curatedStart,newStart,designedStart,illustratedStart,paint,sample} from './art.js';import {createMotion,freeSlot,appendMotion,advanceMotion,routeAt,antPose,spreadAnts,separateFootprints} from './motion.js';
+import {state,move,legal,won} from './core.js';import {artNames,artComplexity,artSizes,archiveCount,curatedStart,newStart,designedStart,illustratedStart,paint,sample} from './art.js';import {createMotion,freeSlot,appendMotion,advanceMotion,routeAt,antPose,spreadAnts,separateFootprints,stabilizeOffsets} from './motion.js';
 const $=id=>document.getElementById(id),hex=c=>'#'+c.toString(16).padStart(6,'0'),canvas=$('board'),ctx=canvas.getContext('2d',{alpha:true}),grid=document.createElement('canvas'),gc=grid.getContext('2d',{alpha:true});let level=null,s=null,history=[],name='',worker=null,pending=null,job=0,anim=0,motion=null,lastFrame=0,ghosts=new Map(),queueMoves=new Set(),busy=false,db=null,saved=null,speed=1,highlight=-1,hintMessage='',view=null,settings={sound:false,haptic:true,relax:false,fps:30,antSpeed:1,blockLook:"cube",style:{mode:"game",contour:"medium",steps:"standard",clarity:"high",palette:"simple"}},audio=null,metrics={maxFrame:0,moves:0,ms:0};
 // All motion times are on a virtual clock; changing speed keeps in-flight progress continuous.
 let clockReal=performance.now(),clockTime=clockReal;
@@ -133,7 +133,7 @@ function draw(t=motionNow()){
   const {angle,phase}=v.pose,side=(phase==='return'||phase==='outbound')?r*.72*v.mobility:0,dx=-Math.sin(angle)*side,dy=Math.cos(angle)*side;
   if(allow(v,v.x+dx,v.y+dy)){v.x+=dx;v.y+=dy;}items.push(v);
  }
- spreadAnts(items,allow);const footprint=v=>antFootprint(v,t,k,n,r);separateFootprints(items,allow,footprint,v=>occupiedPenetration(v,footprint(v),view.data,level.w,level.h,x,y,k),r*1.5/17);items.sort((a,b)=>a.y-b.y||a.serial-b.serial);for(const v of items)drawAnt(v.p,t,k,n,r,g,v);
+ spreadAnts(items,allow);const footprint=v=>antFootprint(v,t,k,n,r),boardCost=v=>occupiedPenetration(v,footprint(v),view.data,level.w,level.h,x,y,k);separateFootprints(items,allow,footprint,boardCost,r*1.5/17);stabilizeOffsets(motion.offsetHistory||(motion.offsetHistory={}),items,t,allow,footprint,boardCost,90*r/17,[n,k,x,y].join(':'));items.sort((a,b)=>a.y-b.y||a.serial-b.serial);for(const v of items)drawAnt(v.p,t,k,n,r,g,v);
 }
 // Route a representative ant through accessible cells to the common entrance.
 function routeTo(board,p,slot,ready,earliest){

@@ -1,5 +1,5 @@
-Ant Garden 0.1.26
-Source: 48efe97f7a8e73fdf4d3d0c48d91e1c81396ee99
-Browser-tested public candidate: 36df5d97f02852a6aeaf35972129d4e2eec6a696
-Browser workflow: https://github.com/tanfii/ant-garden-app/actions/runs/47933836733
-26/26 native Node motion/route/footprint tests. Real Chromium: all six 48-cell maps, two relief modes, legacy gallery, reduced palette, normal-speed traffic recording, actual 48 UI moves 1100->991 blocks, offline resume, 16-grid win, no page errors. Conservative numerical checks: 15 scenarios, 1268 individual deliveries; inter-agent overlap frames 5525->543, unchanged timings. Occupied-board overlaps, lateral jitter, same-box flow gaps, artistic acceptance and 300 independent motifs remain incomplete. No physical iPhone test. Art and difficulty unchanged from 0.1.25.
+Ant Garden 0.1.27
+Source: ea420b9ed83a2a71a7c0c5c7474146172b463b1e
+Browser-tested public candidate: 015ab6bc44c17fe16c24f729fdbef4efe798e799
+Browser workflow: https://github.com/tanfii/ant-garden-app/actions/runs/48059330175
+30/30 native tests; paired production diagnostic across 18 cases: 1553 exact deliveries in each version, unchanged schedules, 36720->9143 lateral correction jumps above sample threshold, 663->566 inter-agent contact frames, 30529->30192 occupied-board contact frames. All cases reduce jump counts without increasing contact-frame counts. Real Chromium: six new 48 maps, old gallery, cube/flat, reduced palette, 60/30 FPS and speed switches, actual 1100->991 block UI moves, offline resume, 16-grid win, no page errors. Residual large single jumps, occupied-block contacts, pauses, artistic acceptance and 300 independent motifs remain incomplete. No physical iPhone test. Art, core and scheduling unchanged from 0.1.26.
