@@ -4,12 +4,13 @@ import {nativeNames,nativeSizes,nativeComplexity,drawNativeArt} from './native-a
 import {curatedNames,curatedSizes,curatedComplexity,drawCuratedArt} from './curated-art.js';
 import {newNames,newSizes,newComplexity,drawNewArt} from './new-art.js';
 import {designedNames,designedSizes,designedComplexity,drawDesignedArt} from './designed48.js';
-import {illustratedNames,illustratedSizes,illustratedComplexity,drawIllustratedArt} from './illustrated48.js';
+import {illustratedNames,illustratedSizes,illustratedComplexity,illustratedPacketOffset,drawIllustratedArt} from './illustrated48.js';
 export const archiveCount=18+bonusNames.length;
 export const curatedStart=archiveCount+nativeNames.length;
 export const newStart=curatedStart+curatedNames.length;
 export const designedStart=newStart+newNames.length;
 export const illustratedStart=designedStart+designedNames.length;
+export const latest48Start=illustratedStart+illustratedPacketOffset;
 export const artNames=['Пионы','Лесная лиса','Горное озеро','Бабочка','Клубничный торт','Карпы кои','Сова под луной','Космическая ракета','Морская черепаха','Мороженое','Красная панда','Сакура','Лимонад','Рыжий кот','Ирисы','Домик у озера','Зимородок','Морские сокровища',...bonusNames,...nativeNames,...curatedNames,...newNames,...designedNames,...illustratedNames];
 export const artComplexity=[...Array(18).fill('original'),...bonusComplexity,...nativeComplexity,...curatedComplexity,...newComplexity,...designedComplexity,...illustratedComplexity];
 export const artSizes=[...Array(18).fill(96),...Array(bonusNames.length).fill(64),...nativeSizes,...curatedSizes,...newSizes,...designedSizes,...illustratedSizes];

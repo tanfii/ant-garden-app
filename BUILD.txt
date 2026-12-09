@@ -1,5 +1,5 @@
-Ant Garden 0.1.28
-Source: b5089970b23fb8dbd7f5bf16f7e1e8652e713449
-Browser-tested public candidate: 637c96ca6c6673e7266deaf0d23153f74b57ca5f
-Browser workflow: https://github.com/tanfii/ant-garden-app/actions/runs/48067099470
-32/32 native tests; real Chromium: all six 48-cell maps, two display modes, reduced palette, independent same-color boxes, 1100->959 blocks after five UI moves, offline resume, 16-grid win, no page errors. Same-color delay on toucan/snail/clownfish 83.896/23.536/48.017s -> 4.115/1.892/2.007s; 327 deliveries exact. Six-map comparison: total delivery time -3.74%; contact frames 225->228, snail 35->95; occupied-board frames 11820->11356. Local regression accepted as documented responsiveness tradeoff; not collision-free. Art unchanged. Physical iPhone not tested.
+Ant Garden 0.1.30
+Source: 1ab9b32a38834f25717aef229586f694c616da28
+Browser-tested: 8b4dc37a58ecb10e8094c02ea394019107a3050c
+Acceptance run: 48410620494 (37 tests and Chromium UI, hidden lifecycle event, offline reload in flight)
+Includes three new 48x48 motifs. Pacing unchanged; physical iPhone untested.
