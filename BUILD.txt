@@ -1,3 +1,3 @@
-Ant Garden 0.1.23
-Source: ad0ecf2d7abfd1fa2551c2fa105e0d6bb2aa6b9f
-Intermediate owner-test build at the primary address. Uniform exact pixel raster, equal exposed-face seams, 45/48 strategic preset configurations with fixed capacity and independently replayed wins/losses. Three alternate palette configurations still use legacy generator. 345 isolated real Chromium raster checks, 240 previews, 72 wins, 30 losses, 12 restores and 12 shuffles. 0.1.22 art and motion retained. Full game browser/iPhone, deployment, artistic acceptance and collision-free movement not yet verified.
+Ant Garden 0.1.29 candidate (not production)
+Source: 9866d7978d1456756e20c9569ef43b15e5fa0ba2
+Three independently authored 48-cell maps; palette, strategy and real browser acceptance pending.

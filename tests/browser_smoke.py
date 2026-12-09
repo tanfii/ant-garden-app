@@ -40,12 +40,61 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.28')
-            expect(page.locator('footer')).to_contain_text('0.1.28')
+            expect(page.locator('header small')).to_contain_text('0.1.29')
+            expect(page.locator('footer')).to_contain_text('0.1.29')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
             page.screenshot(path=str(output/'48-gallery.png'),full_page=True)
+            # New packet appears first without renumbering the previous illustrations.
+            packet=['Клубничный шорткейк','Синнабон','Рыжий кот с зелёными глазами']
+            assert page.locator('.picture span').all_text_contents()[:3]==packet
+            page.screenshot(path=str(output/'new-packet-gallery.png'),full_page=True)
+            for i,title in enumerate(packet):
+                page.locator('.picture[data-ready="1"]').nth(i).click()
+                expect(page.locator('#game')).to_be_visible(timeout=60000)
+                expect(page.locator('#levelName')).to_have_text(title+(' · Стратегия' if i!=1 else ''))
+                page.wait_for_timeout(250)
+                rec=record()
+                assert rec['level']['w']==48 and rec['level']['h']==48
+                assert rec['level']['slots']==5
+                assert 7<=len(rec['level']['palette'])<=10
+                page.locator('#board').screenshot(path=str(output/f'packet-{i+1}-cube.png'))
+                page.locator('#settings').click()
+                page.locator('#block-look').select_option('flat')
+                page.locator('#close').click()
+                page.locator('#board').screenshot(path=str(output/f'packet-{i+1}-flat.png'))
+                page.locator('#settings').click()
+                page.locator('#block-look').select_option('cube')
+                page.locator('#close').click()
+                before=int(page.locator('#count').inner_text().split()[0])
+                speed(4)
+                for col in rec['level']['solution'][:3]:
+                    step(col)
+                    settled()
+                    if int(page.locator('#count').inner_text().split()[0])<before: break
+                after=int(page.locator('#count').inner_text().split()[0])
+                assert after<before,(title,before,after)
+                print('PACKET_UI',title,before,after,flush=True)
+                page.locator('#back').click()
+                expect(page.locator('#gallery')).to_be_visible()
+                expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            # Replay a witnessed losing sequence from a fresh real UI level.
+            choose_first()
+            page.wait_for_timeout(250)
+            rec=record()
+            assert rec['level']['strategic'] and rec['level']['losingSequence']
+            for col in rec['level']['losingSequence']: step(col)
+            settled()
+            expect(page.locator('#status')).to_contain_text('Тупик')
+            assert int(page.locator('#count').inner_text().split()[0])>0
+            page.screenshot(path=str(output/'packet-legal-loss.png'),full_page=True)
+            print('PASS: new strategic level genuine UI loss',flush=True)
+            page.locator('#back').click()
+            expect(page.locator('#gallery')).to_be_visible()
+            # Prior six illustrations are still the first page of the previous filter.
+            page.locator('#art-filter').select_option('previous')
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
             # Inspect all six exact new maps in real UI, not just the first.
             titles=page.locator('.picture span').all_text_contents()
             assert len(titles)==6 and titles[0]=='Тукан на ветке',titles
@@ -74,7 +123,7 @@ with tempfile.TemporaryDirectory() as td:
             # Previous gallery still includes the existing 48-grid maps.
             page.locator('#art-filter').select_option('previous')
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
-            page.locator('#art-filter').select_option('all')
+            page.locator('#art-filter').select_option('previous')
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
             print('PASS: all six 48-cell maps opened, 7–10 colors, correct capacity, old gallery available',flush=True)
             # Actual 'fewer steps' regression: previous 3-color request could
@@ -164,6 +213,7 @@ with tempfile.TemporaryDirectory() as td:
             page.locator('#back').click()
             expect(page.locator('#gallery')).to_be_visible()
             # Complete actual 16-cell level using its persisted certified path.
+            page.locator('#art-filter').select_option('all')
             page.locator('#size').select_option('16')
             page.locator('#difficulty').select_option('easy')
             choose_first()
