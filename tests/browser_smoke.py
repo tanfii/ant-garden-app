@@ -58,7 +58,8 @@ with tempfile.TemporaryDirectory() as td:
             page.locator('#ant-speed').dispatch_event('change')
             page.locator('#close').click()
             rec=record()
-            step(rec['level']['solution'][0])
+            # Shortcake's first strategic move deliberately has no pickups; the second unlocks 39.
+            for col in rec['level']['solution'][:2]: step(col)
             page.wait_for_timeout(900)
             # Emulate browser lifecycle event; real tab occlusion is platform dependent.
             page.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
