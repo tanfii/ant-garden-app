@@ -1,3 +1,3 @@
 Ant Garden 0.1.29 candidate (not production)
-Source: 9866d7978d1456756e20c9569ef43b15e5fa0ba2
-Three independently authored 48-cell maps; palette, strategy and real browser acceptance pending.
+Source: 16aaed9fe9cffe922564672ccc2c670bb0bd692b
+Refined original packet, actual worker/core V8 replay of 36 variants passed. Native Node and browser acceptance pending.
