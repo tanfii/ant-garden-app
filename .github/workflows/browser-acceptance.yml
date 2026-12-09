@@ -16,7 +16,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: |
           ln -s . dist
-          node --test tests/motion.test.mjs tests/route.test.mjs tests/footprint.test.mjs tests/offsets.test.mjs tests/version.test.mjs tests/same-color.test.mjs tests/illustrated48.test.mjs tests/first-packet.test.mjs
+          node --test tests/motion.test.mjs tests/lifecycle.test.mjs tests/route.test.mjs tests/footprint.test.mjs tests/offsets.test.mjs tests/version.test.mjs tests/same-color.test.mjs tests/illustrated48.test.mjs tests/first-packet.test.mjs
           rm dist
       - run: python tests/browser_smoke.py
       - uses: actions/upload-artifact@v4

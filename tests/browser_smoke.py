@@ -40,8 +40,8 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.29')
-            expect(page.locator('footer')).to_contain_text('0.1.29')
+            expect(page.locator('header small')).to_contain_text('0.1.30')
+            expect(page.locator('footer')).to_contain_text('0.1.30')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
@@ -50,6 +50,49 @@ with tempfile.TemporaryDirectory() as td:
             packet=['Клубничный шорткейк','Синнабон','Рыжий кот с зелёными глазами']
             assert page.locator('.picture span').all_text_contents()[:3]==packet
             page.screenshot(path=str(output/'new-packet-gallery.png'),full_page=True)
+            choose_first()
+            page.wait_for_timeout(250)
+            # Freeze a real in-flight level, persist exact pending deliveries, reload offline.
+            page.locator('#settings').click()
+            page.locator('#ant-speed').fill('0.35')
+            page.locator('#ant-speed').dispatch_event('change')
+            page.locator('#close').click()
+            rec=record()
+            step(rec['level']['solution'][0])
+            page.wait_for_timeout(900)
+            # Emulate browser lifecycle event; real tab occlusion is platform dependent.
+            page.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
+            page.wait_for_timeout(300)
+            frozen=record()
+            assert frozen['motion'] and len(frozen['motion']['events'])>0
+            count=page.locator('#count').inner_text()
+            slots=page.locator('#slots').inner_text()
+            page.wait_for_timeout(1800)
+            assert page.locator('#count').inner_text()==count
+            assert page.locator('#slots').inner_text()==slots
+            page.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));}""")
+            assert 'в пути' in page.locator('#status').inner_text()
+            # Freeze again before a true reload; compare saved visual count on resume.
+            page.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
+            page.wait_for_timeout(300)
+            frozen=record()
+            context.set_offline(True)
+            page.reload()
+            expect(page.locator('#resume')).to_be_visible()
+            page.locator('#resume').click()
+            expect(page.locator('#count')).to_have_text(str(frozen['motion']['left'])+' блоков')
+            expect(page.locator('#status')).to_contain_text('в пути')
+            speed(4)
+            settled()
+            assert page.locator('#count').inner_text()!=str(frozen['motion']['left'])+' блоков'
+            context.set_offline(False)
+            page.locator('#back').click()
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
+            choose_first()
+            page.wait_for_timeout(250)
+            print('PASS: lifecycle freeze and actual offline reload with in-flight deliveries',flush=True)
+            page.locator('#back').click()
+            expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
             for i,title in enumerate(packet):
                 page.locator('.picture[data-ready="1"]').nth(i).click()
                 expect(page.locator('#game')).to_be_visible(timeout=60000)
