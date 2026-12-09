@@ -1,5 +1,5 @@
-Ant Garden 0.1.27
-Source: ea420b9ed83a2a71a7c0c5c7474146172b463b1e
-Browser-tested public candidate: 015ab6bc44c17fe16c24f729fdbef4efe798e799
-Browser workflow: https://github.com/tanfii/ant-garden-app/actions/runs/48059330175
-30/30 native tests; paired production diagnostic across 18 cases: 1553 exact deliveries in each version, unchanged schedules, 36720->9143 lateral correction jumps above sample threshold, 663->566 inter-agent contact frames, 30529->30192 occupied-board contact frames. All cases reduce jump counts without increasing contact-frame counts. Real Chromium: six new 48 maps, old gallery, cube/flat, reduced palette, 60/30 FPS and speed switches, actual 1100->991 block UI moves, offline resume, 16-grid win, no page errors. Residual large single jumps, occupied-block contacts, pauses, artistic acceptance and 300 independent motifs remain incomplete. No physical iPhone test. Art, core and scheduling unchanged from 0.1.26.
+Ant Garden 0.1.28
+Source: b5089970b23fb8dbd7f5bf16f7e1e8652e713449
+Browser-tested public candidate: 637c96ca6c6673e7266deaf0d23153f74b57ca5f
+Browser workflow: https://github.com/tanfii/ant-garden-app/actions/runs/48067099470
+32/32 native tests; real Chromium: all six 48-cell maps, two display modes, reduced palette, independent same-color boxes, 1100->959 blocks after five UI moves, offline resume, 16-grid win, no page errors. Same-color delay on toucan/snail/clownfish 83.896/23.536/48.017s -> 4.115/1.892/2.007s; 327 deliveries exact. Six-map comparison: total delivery time -3.74%; contact frames 225->228, snail 35->95; occupied-board frames 11820->11356. Local regression accepted as documented responsiveness tradeoff; not collision-free. Art unchanged. Physical iPhone not tested.

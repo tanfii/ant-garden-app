@@ -46,7 +46,7 @@ export function exposureMap(board,w,h,ready,now){const n=w*h,times=new Float64Ar
 export const OUT_LIMIT=8,RETURN_LIMIT=8,OUT_SOURCE_LIMIT=6,TRAFFIC_LIMIT=OUT_LIMIT+RETURN_LIMIT;
 // Pace physical departures against route duration and existing phase capacity.
 function trafficPlan(events,p,start,offset,w,speed){
- const gap=140/speed,landingGap=(360+330)/speed,grabGap=380/speed,eps=.000001;
+ const gap=140/speed,landingGap=600/speed,grabGap=850/speed,eps=.000001;
  function blocked(from,to,intervals,limit){const overlaps=intervals.filter(a=>a[1]>from+eps&&a[0]<to-eps);if(overlaps.length<limit)return -Infinity;const cuts=[from,...overlaps.filter(a=>a[0]>from).map(a=>a[0])].sort((a,b)=>a-b);for(const t of cuts){const active=overlaps.filter(a=>a[0]<=t+eps&&a[1]>t+eps);if(active.length>=limit)return Math.min(...active.map(a=>a[1]));}return -Infinity;}
  const source=events.filter(a=>a.id===p.id).map(a=>[a.start,a.depart]),outgoing=events.map(a=>[a.start,a.depart]),returning=events.map(a=>[a.depart,a.end]),landings=events.slice().sort((a,b)=>a.land-b.land);
  const windows=landings.map(x=>{const d=landingGap;return [x.land-d,x.land+d];}).sort((a,b)=>a[0]-b[0]);
@@ -98,11 +98,20 @@ export function appendMotion(m,selected,out,before,now,speed,cap,routeTo,w,h){co
  while(pending.length){
   let j=0;
   if(exposure){
-   let best=Infinity,bestStart=Infinity;
+   let best=Infinity,bestStart=Infinity,owner=-1;
+   // Same-color cells are interchangeable for unstarted deliveries. Keep
+   // every box's remaining quota and all already-started events unchanged.
+   const byColor=new Map();
    for(let i=0;i<pending.length;i++){
-    const p=pending[i],t=exposure.times[p.i],s=Math.max(now,arrival.get(p.id)||now,(starts.get(p.id)??-Infinity)+280/speed);
-    const score=Math.max(t,s);
-    if(score<best||score===best&&s<bestStart){best=score;bestStart=s;j=i;}
+    const p=pending[i],s=Math.max(now,arrival.get(p.id)||now,(starts.get(p.id)??-Infinity)+280/speed),old=byColor.get(p.color);
+    if(!old||s<old.s||s===old.s&&p.id===selected.id)byColor.set(p.color,{i,s});
+   }
+   for(let i=0;i<pending.length;i++){
+    const p=pending[i],t=exposure.times[p.i],{i:other,s}=byColor.get(p.color),score=Math.max(t,s);
+    if(score<best||score===best&&s<bestStart){best=score;bestStart=s;j=i;owner=other;}
+   }
+   if(owner>=0&&owner!==j&&pending[owner].id!==pending[j].id){
+    const a=pending[j],b=pending[owner];pending[j]={...a,id:b.id};pending[owner]={...b,id:a.id};
    }
   }
   const p=pending.splice(j,1)[0];const at=positions.get(p.id);if(at===undefined)throw Error('Missing delivery slot');const index=seen.get(p.id)||0;seen.set(p.id,index+1);const show=true;let route,travel;let earliest=Math.max(now,arrival.get(p.id)||now);if(show){route=routeTo(before,p,at,m.ready,earliest);travel=Math.max(1420,Math.min(6800,routeLength(route)*4250))/speed;travels.set(p.id,travel);earliest=Math.max(earliest,route.readyAt||0);if(route.readyTimes){let distance=0,total=routeLength(route);for(let j=1;j<route.length;j++){const ready=route.readyTimes[j]||0;earliest=Math.max(earliest,ready-(total?travel*distance/total:0));distance+=Math.hypot(route[j][0]-route[j-1][0],route[j][1]-route[j-1][1]);}}if(!exposure)earliest=Math.max(earliest,(starts.get(p.id)??-Infinity)+Math.max(280/speed,Math.min(650/speed,.078*travel/Math.max(.05,routeLength(route)))));}else travel=travels.get(p.id)||1420/speed;
