@@ -1,3 +1,3 @@
-0.1.32 candidate
-Source 4670b58435530e6dfc83d1fe3b532805c7c31a0c
-Pending browser acceptance; portal reservation and deposit animation improvement.
+0.1.33 candidate
+Source 07bd7ca9aeae479edcf44c537cbb654b022cd405
+Pending browser acceptance; second original 48-cell packet, motion unchanged from 0.1.32.

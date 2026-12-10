@@ -40,15 +40,15 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.32')
-            expect(page.locator('footer')).to_contain_text('0.1.32')
+            expect(page.locator('header small')).to_contain_text('0.1.33')
+            expect(page.locator('footer')).to_contain_text('0.1.33')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
             page.screenshot(path=str(output/'48-gallery.png'),full_page=True)
             # New packet appears first without renumbering the previous illustrations.
-            packet=['Клубничный шорткейк','Синнабон','Рыжий кот с зелёными глазами']
-            assert page.locator('.picture span').all_text_contents()[:3]==packet
+            packet=['Клубничный шорткейк','Синнабон','Рыжий кот с зелёными глазами','Ягодная тарталетка','Шоколадный эклер','Пышные пионы']
+            assert page.locator('.picture span').all_text_contents()[:6]==packet
             page.screenshot(path=str(output/'new-packet-gallery.png'),full_page=True)
             choose_first()
             page.wait_for_timeout(250)
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as td:
             for i,title in enumerate(packet):
                 page.locator('.picture[data-ready="1"]').nth(i).click()
                 expect(page.locator('#game')).to_be_visible(timeout=60000)
-                expect(page.locator('#levelName')).to_have_text(title+(' · Стратегия' if i!=1 else ''))
+                expect(page.locator('#levelName')).to_have_text(title+(' · Стратегия' if i%2==0 else ''))
                 page.wait_for_timeout(250)
                 rec=record()
                 assert rec['level']['w']==48 and rec['level']['h']==48
