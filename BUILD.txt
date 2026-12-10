@@ -1,5 +1,5 @@
-Ant Garden 0.1.30
-Source: 1ab9b32a38834f25717aef229586f694c616da28
-Browser-tested: 8b4dc37a58ecb10e8094c02ea394019107a3050c
-Acceptance run: 48410620494 (37 tests and Chromium UI, hidden lifecycle event, offline reload in flight)
-Includes three new 48x48 motifs. Pacing unchanged; physical iPhone untested.
+Ant Garden 0.1.31
+Source: 2fea304845aa9962d313ec3339b34975e4e1fde0
+Browser-tested: 389e847c5e0c457cca49a6d6f9c7e906f29a56e6
+Acceptance run: 48434202803 (Node and Chromium UI passed)
+Linear outbound walking speed; improved bounded local separation. Return reservations and phase limits remain. Physical iPhone untested.
