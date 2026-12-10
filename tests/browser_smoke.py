@@ -40,8 +40,8 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.31')
-            expect(page.locator('footer')).to_contain_text('0.1.31')
+            expect(page.locator('header small')).to_contain_text('0.1.32')
+            expect(page.locator('footer')).to_contain_text('0.1.32')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)

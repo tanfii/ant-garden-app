@@ -136,3 +136,19 @@ test('open field actually contains diagonal steps; both side cells must be free 
   try{const r=routeTo(board,{i:center},0,ready,100);check(r,board,ready,100);check(r.returnRoute,board,ready,100);}catch(e){if(!String(e).includes('No exterior route'))throw e;}
  }
 });
+
+test('cargo stays full size until landing, then sinks into the hole with continuous position',()=>{
+ const visualSrc=app.slice(app.indexOf('const unit='),app.indexOf('function drawAnt('));
+ const {antVisual,cargoPlacement}=Function('antPose','routeAt','PORTAL',visualSrc+'return {antVisual,cargoPlacement}')(antPose,routeAt,{x:.5,y:.93});
+ for(const w of [32,48,128]){
+  const {routeTo,geometry}=createRoutes(w,w,5),n=780,k=geometry().k*n/100,r=Math.max(17,Math.min(24,k*1.1)),b=new Int16Array(w*w).fill(-1),i=Math.floor(w/2)*w+Math.floor(w/2);
+  b[i]=0;const m=createMotion([],5,1);appendMotion(m,{id:1,color:0,n:1},[{id:1,color:0,i}],b,0,1,0,routeTo,w,w);
+  const p=m.ants[0],cargo=t=>{const v=antVisual(p,t,k,n,r,i);return cargoPlacement(p,t,v.pose,k,n,r,v.x,v.y);};
+  for(const t of [p.pick,p.depart,(p.depart+p.land)/2,p.land-.001,p.land]){const c=cargo(t);assert.equal(c.size,k);assert.equal(c.alpha,1);}
+  const x=cargo(p.land-.001),y=cargo(p.land);
+  assert(Math.hypot(x.cx-y.cx,x.cy-y.cy)<.01);assert.equal(y.cx,n*.5);assert.equal(y.cy,n*.93);
+  const half=cargo((p.land+p.end)/2),last=cargo(p.end-.001);
+  assert(Math.abs(half.size-k/2)<1e-6);assert(Math.abs(half.alpha-.5)<1e-6);assert(last.size<k*.001);assert(last.alpha<.001);
+  advanceMotion(m,Infinity);assert.equal(m.left,0);
+ }
+});

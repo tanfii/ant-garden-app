@@ -1,3 +1,3 @@
-0.1.31 candidate
-Source 2fea304845aa9962d313ec3339b34975e4e1fde0
-Pending browser acceptance; measured numerical tradeoffs in private release notes.
+0.1.32 candidate
+Source 4670b58435530e6dfc83d1fe3b532805c7c31a0c
+Pending browser acceptance; portal reservation and deposit animation improvement.
