@@ -1,5 +1,5 @@
-Ant Garden 0.1.31
-Source: 2fea304845aa9962d313ec3339b34975e4e1fde0
-Browser-tested: 389e847c5e0c457cca49a6d6f9c7e906f29a56e6
-Acceptance run: 48434202803 (Node and Chromium UI passed)
-Linear outbound walking speed; improved bounded local separation. Return reservations and phase limits remain. Physical iPhone untested.
+Ant Garden 0.1.32
+Source: 4670b58435530e6dfc83d1fe3b532805c7c31a0c
+Browser-tested: c4d9d5a716268d3947442f94f3e846eb96d78991
+Acceptance run: 48581533911 (40 Node tests passed; Chromium UI and offline in-flight restore passed)
+Portal reservation 520 ms and continuous cargo sink; 23 source asset blobs verified, generated core unchanged from 0.1.31. Physical iPhone untested.

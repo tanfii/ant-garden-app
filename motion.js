@@ -46,7 +46,7 @@ export function exposureMap(board,w,h,ready,now){const n=w*h,times=new Float64Ar
 export const OUT_LIMIT=8,RETURN_LIMIT=8,OUT_SOURCE_LIMIT=6,TRAFFIC_LIMIT=OUT_LIMIT+RETURN_LIMIT;
 // Pace physical departures against route duration and existing phase capacity.
 function trafficPlan(events,p,start,offset,w,speed){
- const gap=140/speed,landingGap=600/speed,grabGap=850/speed,eps=.000001;
+ const gap=140/speed,landingGap=520/speed,grabGap=850/speed,eps=.000001;
  function blocked(from,to,intervals,limit){const overlaps=intervals.filter(a=>a[1]>from+eps&&a[0]<to-eps);if(overlaps.length<limit)return -Infinity;const cuts=[from,...overlaps.filter(a=>a[0]>from).map(a=>a[0])].sort((a,b)=>a-b);for(const t of cuts){const active=overlaps.filter(a=>a[0]<=t+eps&&a[1]>t+eps);if(active.length>=limit)return Math.min(...active.map(a=>a[1]));}return -Infinity;}
  const source=events.filter(a=>a.id===p.id).map(a=>[a.start,a.depart]),outgoing=events.map(a=>[a.start,a.depart]),returning=events.map(a=>[a.depart,a.end]),landings=events.slice().sort((a,b)=>a.land-b.land);
  const windows=landings.map(x=>{const d=landingGap;return [x.land-d,x.land+d];}).sort((a,b)=>a[0]-b[0]);
