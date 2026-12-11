@@ -58,6 +58,7 @@ function trafficPlan(events,p,start,offset,w,speed){
   }
   if(next>start+eps){start=next;continue;}
   const depart=start+offset.depart,land=reserveLand(start+offset.land),end=land+360/speed;
+  if(land>start+offset.land+eps){start=land-offset.land;continue;}
   next=Math.max(next,blocked(start,depart,outgoing,OUT_LIMIT),blocked(start,depart,source,OUT_SOURCE_LIMIT),blocked(depart,end,returning,RETURN_LIMIT)-offset.depart);
   if(next<=start+eps)return {start,depart,land,end};
   start=next;
@@ -92,33 +93,46 @@ function fairPending(m,selected,out,before,now,w,h){
 // Each block has a visible ant. The traffic budget is rolling, not a wave barrier.
 // A normalized board distance takes 4000 ms at 1x. Do not clamp travel time:
 // clamps make long and short routes move at different linear speeds.
-// The return has a 12% cargo penalty and may be extended by portal reservations.
-export function appendMotion(m,selected,out,before,now,speed,cap,routeTo,w,h){const slot=freeSlot(m);if(slot<0)throw Error('No visual slot');m.boxes[slot]={...selected};const arrive=now+560/speed;m.transfers.push({id:selected.id,slot,arrive});out=fairPending(m,selected,out,before,now,w,h);const counts=new Map(),seen=new Map(),travels=new Map(),starts=new Map(),picks=new Map();for(const p of out)counts.set(p.id,(counts.get(p.id)||0)+1);for(const a of m.ants)starts.set(a.id,Math.max(starts.get(a.id)??-Infinity,a.start));for(const e of m.events)picks.set(e.id,Math.max(picks.get(e.id)??-Infinity,e.pick));const positions=new Map(m.boxes.flatMap((b,i)=>b?[[b.id,i]]:[])),arrival=new Map(m.transfers.map(t=>[t.id,t.arrive]));const exposure=w&&h?exposureMap(before,w,h,m.ready,now):null;
+// The return has a constant 12% cargo penalty; reserve the portal before launch.
+export function appendMotion(m,selected,out,before,now,speed,cap,routeTo,w,h){const slot=freeSlot(m);if(slot<0)throw Error('No visual slot');m.boxes[slot]={...selected};const arrive=now+560/speed;m.transfers.push({id:selected.id,slot,arrive});out=fairPending(m,selected,out,before,now,w,h);const counts=new Map(),starts=new Map(),picks=new Map();for(const p of out)counts.set(p.id,(counts.get(p.id)||0)+1);for(const a of m.ants)starts.set(a.id,Math.max(starts.get(a.id)??-Infinity,a.start));for(const e of m.events)picks.set(e.id,Math.max(picks.get(e.id)??-Infinity,e.pick));const positions=new Map(m.boxes.flatMap((b,i)=>b?[[b.id,i]]:[])),arrival=new Map(m.transfers.map(t=>[t.id,t.arrive]));const exposure=w&&h?exposureMap(before,w,h,m.ready,now):null;
  // The puzzle engine assigns cell identities, not the physical dispatch order.
  // Prioritize an already exposed target instead of blocking every remaining
  // worker in that party behind a future interior pickup.
  const pending=out.slice();
+ // Plan a fixed-speed round trip. A busy portal shifts the launch, never
+ // the velocity of an ant already walking. Try a bounded set of accessible
+ // targets for the same selected source so other colors retain fair turns.
+ function plan(p){
+ const at=positions.get(p.id);if(at===undefined)throw Error('Missing delivery slot');
+ let earliest=Math.max(now,arrival.get(p.id)||now);
+ const route=routeTo(before,p,at,m.ready,earliest),total=routeLength(route),travel=total*4000/speed;
+ earliest=Math.max(earliest,route.readyAt||0);
+ if(route.readyTimes){let distance=0;for(let j=1;j<route.length;j++){earliest=Math.max(earliest,(route.readyTimes[j]||0)-(total?travel*distance/total:0));distance+=Math.hypot(route[j][0]-route[j-1][0],route[j][1]-route[j-1][1]);}}
+ if(!exposure)earliest=Math.max(earliest,(starts.get(p.id)??-Infinity)+Math.max(280/speed,Math.min(650/speed,.078*travel/Math.max(.05,total))));
+ const grab=180/speed,gap=Math.min(165,Math.max(65,4000/Math.max(1,counts.get(p.id))))/speed,firstPick=Math.max(earliest+travel+grab,exposure?0:(picks.get(p.id)??-Infinity)+gap,exposure?exposure.times[p.i]+grab+1:0),returnTravel=route.returnRoute?routeLength(route.returnRoute)*4000/speed:travel,offset={pick:travel+grab,depart:travel+grab+320/speed,land:travel+grab+320/speed+returnTravel*1.12};
+ if(!Number.isFinite(firstPick))throw Error('Unreachable pickup');
+ const {start,depart,land,end}=trafficPlan(m.events,p,firstPick-offset.pick,offset,w,speed);
+ return {...p,slot:at,start,grasp:start+travel,pick:start+offset.pick,depart,land,end,visible:true,route,returnRoute:route.returnRoute||route};
+ }
  while(pending.length){
-  let j=0;
-  if(exposure){
-   let best=Infinity,bestStart=Infinity,owner=-1;
-   // Same-color cells are interchangeable for unstarted deliveries. Keep
-   // every box's remaining quota and all already-started events unchanged.
-   const byColor=new Map();
-   for(let i=0;i<pending.length;i++){
-    const p=pending[i],s=Math.max(now,arrival.get(p.id)||now,(starts.get(p.id)??-Infinity)+280/speed),old=byColor.get(p.color);
-    if(!old||s<old.s||s===old.s&&p.id===selected.id)byColor.set(p.color,{i,s});
-   }
-   for(let i=0;i<pending.length;i++){
-    const p=pending[i],t=exposure.times[p.i],{i:other,s}=byColor.get(p.color),score=Math.max(t,s);
-    if(score<best||score===best&&s<bestStart){best=score;bestStart=s;j=i;owner=other;}
-   }
-   if(owner>=0&&owner!==j&&pending[owner].id!==pending[j].id){
-    const a=pending[j],b=pending[owner];pending[j]={...a,id:b.id};pending[owner]={...b,id:a.id};
-   }
-  }
-  const p=pending.splice(j,1)[0];const at=positions.get(p.id);if(at===undefined)throw Error('Missing delivery slot');const index=seen.get(p.id)||0;seen.set(p.id,index+1);const show=true;let route,travel;let earliest=Math.max(now,arrival.get(p.id)||now);if(show){route=routeTo(before,p,at,m.ready,earliest);travel=routeLength(route)*4000/speed;travels.set(p.id,travel);earliest=Math.max(earliest,route.readyAt||0);if(route.readyTimes){let distance=0,total=routeLength(route);for(let j=1;j<route.length;j++){const ready=route.readyTimes[j]||0;earliest=Math.max(earliest,ready-(total?travel*distance/total:0));distance+=Math.hypot(route[j][0]-route[j-1][0],route[j][1]-route[j-1][1]);}}if(!exposure)earliest=Math.max(earliest,(starts.get(p.id)??-Infinity)+Math.max(280/speed,Math.min(650/speed,.078*travel/Math.max(.05,routeLength(route)))));}else travel=travels.get(p.id)||1420/speed;
- const grab=180/speed,gap=Math.min(165,Math.max(65,4000/Math.max(1,counts.get(p.id))))/speed,firstPick=Math.max(earliest+travel+grab,exposure?0:(picks.get(p.id)??-Infinity)+gap,exposure?exposure.times[p.i]+grab+1:0),returnTravel=route?.returnRoute?routeLength(route.returnRoute)*4000/speed:travel,offset={pick:travel+grab,depart:travel+grab+320/speed,land:travel+grab+320/speed+returnTravel*1.12,end:travel+grab+680/speed+returnTravel*1.12};if(!Number.isFinite(firstPick))throw Error('Unreachable pickup');const {start,depart,land,end}=trafficPlan(m.events,p,firstPick-offset.pick,offset,w,speed),grasp=start+travel,pick=start+offset.pick;if(!Number.isFinite(pick))throw Error('Unreachable pickup');const e={...p,slot:at,start,grasp,pick,depart,land,end,visible:show};m.events.push(e);if(show){m.ants.push({...e,route,returnRoute:route.returnRoute||route});starts.set(p.id,start);}picks.set(p.id,pick);if(exposure)exposure.removed(p.i,pick);else{m.ready.set(p.i,pick);before[p.i]=-1;}}
+ let j=0,owner=0,e;
+ if(exposure){
+ const byColor=new Map();
+ for(let i=0;i<pending.length;i++){const p=pending[i],s=Math.max(now,arrival.get(p.id)||now,(starts.get(p.id)??-Infinity)+280/speed),old=byColor.get(p.color);if(!old||s<old.s||s===old.s&&p.id===selected.id)byColor.set(p.color,{i,s,targets:[]});}
+ let best=Infinity,bestStart=Infinity,chosen=null;
+ for(let i=0;i<pending.length;i++){const p=pending[i],q=byColor.get(p.color),t=exposure.times[p.i];if(!Number.isFinite(t))continue;const score=Math.max(t,q.s);q.targets.push({i,t,score});
+  // Prefer sources whose previous scheduled departure is earlier. A distant
+  // accessible cell must not give one box a monopoly on the portal.
+  const priority=score+Math.max(0,q.s-now);if(priority<best||priority===best&&q.s<bestStart){best=priority;bestStart=q.s;chosen=q;}}
+ if(!chosen)throw Error('Unreachable pickup');owner=chosen.i;
+ for(const target of chosen.targets.sort((a,b)=>a.score-b.score||a.t-b.t).slice(0,4)){const p={...pending[target.i],id:pending[owner].id},x=plan(p);
+ if(!e||x.start<e.start-1e-6||Math.abs(x.start-e.start)<1e-6&&x.land<e.land){e=x;j=target.i;}}
+ if(owner!==j&&pending[owner].id!==pending[j].id){const a=pending[j],b=pending[owner];pending[j]={...a,id:b.id};pending[owner]={...b,id:a.id};}
+ }else e=plan(pending[0]);
+ const p=pending.splice(j,1)[0];const {route,returnRoute,...event}=e;
+ m.events.push(event);m.ants.push(e);starts.set(p.id,Math.max(starts.get(p.id)??-Infinity,e.start));picks.set(p.id,Math.max(picks.get(p.id)??-Infinity,e.pick));
+ if(exposure)exposure.removed(p.i,e.pick);else{m.ready.set(p.i,e.pick);before[p.i]=-1;}
+ }
  return {slot,arrive};}
 // A box counts ants still inside. Once an ant starts, its reservation is
 // transferred to the in-flight event; delivery no longer owns a box or slot.

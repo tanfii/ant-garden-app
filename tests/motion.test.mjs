@@ -36,3 +36,21 @@ test('walking speed is independent of route length and party color at every spee
   advanceMotion(m,Infinity);assert.equal(m.left,0);
  }
 });
+
+test('contended portal keeps constant walking speed and distributes comparable sources equally regardless of color or clock speed',()=>{
+ function run(speed,colors){
+  const w=32,h=32,board=new Int16Array(w*h).fill(-1),cells=[];
+  for(let id=0;id<3;id++){const list=[];for(let j=0;j<12;j++){const i=3*w+1+id*10+j%9+Math.floor(j/9)*w*3;board[i]=colors[id];list.push(i);}cells.push(list);}
+  const m=createMotion([],5,36),route=(_b,p)=>{const r=[[.5,1.3],[.5,.1+(p.i%3)*.07]];r.returnRoute=[[.5,.93],r[1]];return r;};
+  for(let id=0;id<3;id++){const now=100*id/speed;advanceMotion(m,now);const b=board.slice(),out=cells[id].map(i=>({i,id,color:colors[id]}));for(const p of out)board[p.i]=-1;appendMotion(m,{id,color:colors[id],n:12},out,b,now,speed,0,route,w,h);}
+  const ants=m.ants.slice().sort((a,b)=>a.start-b.start),landings=ants.map(a=>a.land).sort((a,b)=>a-b);
+  assert.equal(ants.length,36);assert(landings.slice(1).every((x,i)=>(x-landings[i])*speed>=519.999));
+  for(const a of ants){assert(Math.abs((a.grasp-a.start)*speed/routeLength(a.route)-4000)<1e-6);assert(Math.abs((a.land-a.depart)*speed/routeLength(a.returnRoute)-4480)<1e-6);}
+  for(let id=0;id<3;id++)assert.equal(ants.filter(a=>a.id===id).length,12);
+  for(let i=3;i<=ants.length;i++){const counts=[0,1,2].map(id=>ants.slice(0,i).filter(a=>a.id===id).length);assert(Math.max(...counts)-Math.min(...counts)<=2,'uneven comparable sources '+JSON.stringify(counts));}
+  const gaps=[0,1,2].map(id=>{const a=ants.filter(x=>x.id===id);return Math.max(...a.slice(1).map((x,i)=>(x.start-a[i].start)*speed));});assert(Math.max(...gaps)-Math.min(...gaps)<150);
+  const out=ants.map(a=>[a.id,a.i,Math.round(a.start*speed),Math.round(a.land*speed)]),done=advanceMotion(m,Infinity);
+  assert.equal(done.returned.length,36);assert.equal(new Set(done.returned.map(a=>a.i)).size,36);assert.equal(m.left,0);assert(m.boxes.every(b=>b===null));return out;
+ }
+ const base=run(1,[0,1,2]);for(const speed of [.35,1,4])assert.deepEqual(run(speed,[8,2,11]),base);
+});
