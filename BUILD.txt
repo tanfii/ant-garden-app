@@ -1,5 +1,5 @@
-Ant Garden 0.1.34
-Source: f79005dab2e020cda9c4c318cb95fee1a3e174d8
-Browser-tested: adb977e0108e56ed342e1f6d14be3861b045c46d
-Acceptance run: 48864364943 (41 Node tests passed; Chromium victory, offline repeat and next, saved completion marks and gallery return passed)
-All 24 application blobs verified; engine, motion and artwork unchanged from 0.1.33. Physical iPhone untested.
+Ant Garden 0.1.35
+Source: b3e0f9a00781a684beb3bf2babcd478a39ab9881
+Browser-tested: fdcb18a7e54a0df19fb8fac2e2c62ec6b8eb95c2
+Acceptance run: 48894297145 (43 Node tests passed; Chromium real moves, victory, offline restore and next passed).
+Constant travel speed by phase, fair source scheduling. All 24 application blobs verified; engine/art/UI unchanged except version. 12 standard art tests: 463/1094 artificially slowed -> 0; worst source gap 8448 -> 5490 ms; combined simulated duration +4.0%. 19 illustrated diagnostic cases sampled contact frames 778 -> 729; some individual cases worsen; six open controls 0 -> 0. Physical iPhone untested. Existing in-flight saved trajectories retain timestamps.
