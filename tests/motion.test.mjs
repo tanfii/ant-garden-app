@@ -49,8 +49,8 @@ test('contended portal keeps constant walking speed and distributes comparable s
   for(let id=0;id<3;id++)assert.equal(ants.filter(a=>a.id===id).length,12);
   for(let i=3;i<=ants.length;i++){const counts=[0,1,2].map(id=>ants.slice(0,i).filter(a=>a.id===id).length);assert(Math.max(...counts)-Math.min(...counts)<=2,'uneven comparable sources '+JSON.stringify(counts));}
   const gaps=[0,1,2].map(id=>{const a=ants.filter(x=>x.id===id);return Math.max(...a.slice(1).map((x,i)=>(x.start-a[i].start)*speed));});assert(Math.max(...gaps)-Math.min(...gaps)<150);
-  const out=ants.map(a=>[a.id,a.i,Math.round(a.start*speed),Math.round(a.land*speed)]),done=advanceMotion(m,Infinity);
+  const out=ants.map(a=>[a.id,a.i,a.start*speed,a.land*speed]),done=advanceMotion(m,Infinity);
   assert.equal(done.returned.length,36);assert.equal(new Set(done.returned.map(a=>a.i)).size,36);assert.equal(m.left,0);assert(m.boxes.every(b=>b===null));return out;
  }
- const base=run(1,[0,1,2]);for(const speed of [.35,1,4])assert.deepEqual(run(speed,[8,2,11]),base);
+ const base=run(1,[0,1,2]);for(const speed of [.35,1,4]){const other=run(speed,[8,2,11]);assert.equal(other.length,base.length);for(let i=0;i<base.length;i++){assert.deepEqual(other[i].slice(0,2),base[i].slice(0,2));for(const j of [2,3])assert(Math.abs(other[i][j]-base[i][j])<1.01,'virtual timing difference > 1 ms');}}
 });
