@@ -113,12 +113,16 @@ with tempfile.TemporaryDirectory() as td:
                 page.locator('#close').click()
                 before=int(page.locator('#count').inner_text().split()[0])
                 speed(4)
-                for col in rec['level']['solution'][:3]:
+                # Derive the first productive certified prefix from the exact generated level.
+                # A legal preparatory move can leave the count unchanged (e.g. cinnamon seed 11).
+                expected=page.evaluate("""async l=>{const c=await import('./core.js'),s=c.state({...l,board:Int16Array.from(l.board),pixels:Uint32Array.from(l.pixels)}),initial=s.left,counts=[];for(const col of l.solution){c.move(s,col);counts.push(s.left);if(s.left<initial)break;}return counts;}""",rec['level'])
+                assert expected and expected[-1]<before,(title,expected)
+                for col,left in zip(rec['level']['solution'],expected):
                     step(col)
                     settled()
-                    if int(page.locator('#count').inner_text().split()[0])<before: break
+                    expect(page.locator('#count')).to_have_text(str(left)+' блоков')
                 after=int(page.locator('#count').inner_text().split()[0])
-                assert after<before,(title,before,after)
+                assert after==expected[-1] and after<before,(title,before,after,expected)
                 print('PACKET_UI',title,before,after,flush=True)
                 page.locator('#back').click()
                 expect(page.locator('#gallery')).to_be_visible()
