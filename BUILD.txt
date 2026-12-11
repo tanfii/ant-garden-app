@@ -1,5 +1,5 @@
-Ant Garden 0.1.33
-Source: 07bd7ca9aeae479edcf44c537cbb654b022cd405
-Browser-tested: 09f3e9b7e8de4f320e02836cba50e8cc3cc89164
-Acceptance run: 48616370681 (41 Node tests passed; Chromium UI and all six new packet maps passed)
-Three original 48x48 maps; all 24 application blobs verified, motion and generated core unchanged from 0.1.32. Physical iPhone untested.
+Ant Garden 0.1.34
+Source: f79005dab2e020cda9c4c318cb95fee1a3e174d8
+Browser-tested: adb977e0108e56ed342e1f6d14be3861b045c46d
+Acceptance run: 48864364943 (41 Node tests passed; Chromium victory, offline repeat and next, saved completion marks and gallery return passed)
+All 24 application blobs verified; engine, motion and artwork unchanged from 0.1.33. Physical iPhone untested.
