@@ -40,8 +40,8 @@ with tempfile.TemporaryDirectory() as td:
             page.wait_for_function("""()=>!document.querySelector('#slots .arriving') && !document.getElementById('status').textContent.includes('в пути')""",timeout=120000)
         try:
             page.goto(url)
-            expect(page.locator('header small')).to_contain_text('0.1.33')
-            expect(page.locator('footer')).to_contain_text('0.1.33')
+            expect(page.locator('header small')).to_contain_text('0.1.34')
+            expect(page.locator('footer')).to_contain_text('0.1.34')
             expect(page.locator('#size')).to_have_value('48')
             expect(page.locator('#offline')).to_have_text('Доступно офлайн',timeout=60000)
             expect(page.locator('.picture[data-ready="1"]')).to_have_count(6,timeout=60000)
@@ -268,7 +268,57 @@ with tempfile.TemporaryDirectory() as td:
             settled()
             expect(page.locator('#count')).to_have_text('0 блоков')
             expect(page.locator('#status')).to_contain_text('Картина разобрана')
+            expect(page.locator('#completion')).to_be_visible()
+            expect(page.locator('#completion-title')).to_have_text('Великолепно!')
+            expect(page.locator('#complete-next')).to_be_enabled()
+            expect(page.locator('#completion-name')).to_have_text(rec['name'])
             page.screenshot(path=str(output/'16-win.png'),full_page=True)
+            # Finish dialog is based on the physical timeline, persists through reload,
+            # and the actions use the exact saved level and ordered art identity.
+            finished=record()
+            assert finished['motion'] is None
+            assert finished['stage']['art']==rec['stage']['art']
+            assert finished['history']==rec['level']['solution']
+            first=finished['stage']['art']
+            next_id=finished['stage']['order'][finished['stage']['order'].index(first)+1]
+            context.set_offline(True)
+            page.reload()
+            expect(page.locator('#resume')).to_be_visible()
+            page.locator('#resume').click()
+            expect(page.locator('#completion')).to_be_visible()
+            page.locator('#complete-repeat').click()
+            expect(page.locator('#completion')).not_to_be_visible()
+            expect(page.locator('#count')).to_have_text(str(sum(x>=0 for x in rec['level']['board']))+' блоков')
+            page.wait_for_timeout(250)
+            replay=record()
+            assert replay['level']==rec['level'] and replay['history']==[]
+            assert replay['stage']==rec['stage']
+            for col in replay['level']['solution']: step(col)
+            settled()
+            expect(page.locator('#completion')).to_be_visible()
+            page.locator('#complete-next').click()
+            expect(page.locator('#completion')).not_to_be_visible()
+            page.wait_for_timeout(300)
+            nxt=record()
+            assert nxt['stage']['art']==next_id and nxt['stage']['order']==rec['stage']['order']
+            assert nxt['stage']['difficulty']==rec['stage']['difficulty']
+            assert nxt['level']['w']==nxt['level']['h']==16 and nxt['history']==[]
+            assert nxt['level']['styleSettings']==rec['level']['styleSettings']
+            expect(page.locator('#stage-label')).to_contain_text('Уровень 2')
+            for col in nxt['level']['solution']: step(col)
+            settled()
+            expect(page.locator('#completion')).to_be_visible()
+            page.locator('#complete-home').click()
+            expect(page.locator('#gallery')).to_be_visible()
+            expect(page.locator('#resume')).not_to_be_visible()
+            expect(page.locator(f'.picture[data-art="{first}"][data-completed="1"]')).to_be_visible()
+            expect(page.locator(f'.picture[data-art="{next_id}"][data-completed="1"]')).to_be_visible()
+            page.reload()
+            expect(page.locator('#resume')).not_to_be_visible()
+            page.locator('#size').select_option('16')
+            expect(page.locator(f'.picture[data-art="{first}"][data-completed="1"]')).to_be_visible()
+            context.set_offline(False)
+            print('PASS: settled victory, offline restored dialog, exact repeat, ordered next, completed marks and gallery home',flush=True)
             print('16 real UI win, moves:',len(rec['level']['solution']),flush=True)
             assert not errors,errors
             print('PASS: real browser shell/gallery/48 moves/worker/offline/IDB resume/16 victory',flush=True)
