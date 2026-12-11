@@ -21,8 +21,9 @@ with tempfile.TemporaryDirectory() as td:
         page.set_default_timeout(60000)
         errors=[]
         page.on('pageerror',lambda e: errors.append(str(e)))
+        read_game="""async()=>{const d=await new Promise((ok,err)=>{let r=indexedDB.open('ant-garden');r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error)});try{return await new Promise((ok,err)=>{let r=d.transaction('data').objectStore('data').get('game');r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error)})}finally{d.close()}}"""
         def record():
-            return page.evaluate("""async()=>{const d=await new Promise((ok,err)=>{let r=indexedDB.open('ant-garden');r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error)});return await new Promise((ok,err)=>{let r=d.transaction('data').objectStore('data').get('game');r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error)})}""")
+            return page.evaluate("""async()=>{const v=await ("""+read_game+""")();if(!v)return v;const pack=l=>({...l,board:Array.from(l.board),pixels:Array.from(l.pixels)});return {...v,level:pack(v.level),original:v.original?pack(v.original):null}}""")
         def speed(v):
             page.locator('#settings').click()
             page.locator('#ant-speed').fill(str(v))
@@ -115,7 +116,7 @@ with tempfile.TemporaryDirectory() as td:
                 speed(4)
                 # Derive the first productive certified prefix from the exact generated level.
                 # A legal preparatory move can leave the count unchanged (e.g. cinnamon seed 11).
-                expected=page.evaluate("""async l=>{const c=await import('./core.js'),s=c.state({...l,board:Int16Array.from(l.board),pixels:Uint32Array.from(l.pixels)}),initial=s.left,counts=[];for(const col of l.solution){c.move(s,col);counts.push(s.left);if(s.left<initial)break;}return counts;}""",rec['level'])
+                expected=page.evaluate("""async()=>{const {level:l}=await ("""+read_game+""")(),c=await import('./core.js');c.verify(l);const s=c.state(l),initial=s.left,counts=[];for(const col of l.solution){c.move(s,col);counts.push(s.left);if(s.left<initial)break;}return counts;}""")
                 assert expected and expected[-1]<before,(title,expected)
                 for col,left in zip(rec['level']['solution'],expected):
                     step(col)
