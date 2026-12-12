@@ -117,11 +117,11 @@ function antFootprint(a,t,k,n,r){
  const angle=a.pose.angle+Math.PI/2,shapes=[[17,10,13],[1,6.5,7],[-13,11,11]].map(([y,rx,ry])=>{const z=y*a.rr*3.24/76;return {x:a.x-z*Math.sin(angle),y:a.y+z*Math.cos(angle),r:Math.min(rx*a.rr*1.92/48,ry*a.rr*3.24/76)};});
  const c=cargoPlacement(a.p,t,a.pose,k,n,r,a.x,a.y);if(c&&c.alpha>0)shapes.push({x:c.cx,y:c.cy,s:c.size});return shapes;
 }
-function occupiedPenetration(a,shapes,rgba,w,h,x,y,k){
+function occupiedPenetration(a,shapes,rgba,w,h,x,y,k,margin=0){
  let max=0;
- for(const q of shapes){const radius=q.s?q.s/2:q.r,loX=Math.max(0,Math.floor((q.x-radius-x)/k)),hiX=Math.min(w-1,Math.floor((q.x+radius-x)/k)),loY=Math.max(0,Math.floor((q.y-radius-y)/k)),hiY=Math.min(h-1,Math.floor((q.y+radius-y)/k));
+ for(const q of shapes){const radius=(q.s?q.s/2:q.r)+margin,loX=Math.max(0,Math.floor((q.x-radius-x)/k)),hiX=Math.min(w-1,Math.floor((q.x+radius-x)/k)),loY=Math.max(0,Math.floor((q.y-radius-y)/k)),hiY=Math.min(h-1,Math.floor((q.y+radius-y)/k));
   for(let row=loY;row<=hiY;row++)for(let col=loX;col<=hiX;col++){const i=row*w+col;if(i===a.p.i||!rgba[i*4+3])continue;const dx=Math.abs(q.x-x-(col+.5)*k),dy=Math.abs(q.y-y-(row+.5)*k);
-   const p=q.s?Math.min((q.s+k)/2-dx,(q.s+k)/2-dy):q.r-Math.hypot(Math.max(0,dx-k/2),Math.max(0,dy-k/2));max=Math.max(max,p);}
+   const p=q.s?Math.min((q.s+k)/2-dx,(q.s+k)/2-dy):q.r-Math.hypot(Math.max(0,dx-k/2),Math.max(0,dy-k/2));max=Math.max(max,p+margin);}
  }
  return max;
 }
@@ -137,9 +137,23 @@ function draw(t=motionNow()){
  const allow=(v,xx,yy)=>{if(xx<r*.35||xx>n-r*.35||yy<r*.25)return false;const dx=xx-v.baseX,dy=yy-v.baseY,steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/Math.max(1,k*.45)));for(let j=1;j<=steps;j++)if(!clear(v.baseX+dx*j/steps,v.baseY+dy*j/steps))return false;return true;};
  for(let i=0;i<motion.ants.length;i++){const p=motion.ants[i],v=antVisual(p,t,k,n,r,p.i);if(!v)continue;
   const {angle,phase}=v.pose,side=(phase==='return'||phase==='outbound')?r*.72*v.mobility:0,dx=-Math.sin(angle)*side,dy=Math.cos(angle)*side;
-  if(allow(v,v.x+dx,v.y+dy)){v.x+=dx;v.y+=dy;}items.push(v);
+  if(allow(v,v.x+dx,v.y+dy)){v.x+=dx;v.y+=dy;}
+  // Give walking ants a small visual clearance from occupied cubes. Prefer
+  // the existing lane, then the closest feasible sideways correction. The
+  // mobility envelope fades at pickup, departure and the portal.
+  if(v.mobility){
+   const cost=()=>occupiedPenetration(v,antFootprint(v,t,k,n,r),view.data,level.w,level.h,x,y,k,r*.24*v.mobility);
+   let best=cost(),bx=v.x,by=v.y;const originX=v.x,originY=v.y;
+   if(best>1e-6)for(const factor of [0,-.36,.36,-.72,1.08,-1.08,1.44,-1.44]){
+    const xx=v.baseX-Math.sin(angle)*r*factor*v.mobility,yy=v.baseY+Math.cos(angle)*r*factor*v.mobility;
+    if(!allow(v,xx,yy))continue;v.x=xx;v.y=yy;const q=cost();
+    if(q<best-1e-6||Math.abs(q-best)<1e-6&&Math.hypot(xx-originX,yy-originY)<Math.hypot(bx-originX,by-originY)){best=q;bx=xx;by=yy;}
+   }
+   v.x=bx;v.y=by;
+  }
+  items.push(v);
  }
- spreadAnts(items,allow);const footprint=v=>antFootprint(v,t,k,n,r),boardCost=v=>occupiedPenetration(v,footprint(v),view.data,level.w,level.h,x,y,k);separateFootprints(items,allow,footprint,boardCost,r*1.5/17);stabilizeOffsets(motion.offsetHistory||(motion.offsetHistory={}),items,t,allow,footprint,boardCost,90*r/17,[n,k,x,y].join(':'));items.sort((a,b)=>a.y-b.y||a.serial-b.serial);for(const v of items)drawAnt(v.p,t,k,n,r,g,v);
+ spreadAnts(items,allow);const footprint=v=>antFootprint(v,t,k,n,r),boardCost=v=>occupiedPenetration(v,footprint(v),view.data,level.w,level.h,x,y,k);separateFootprints(items,allow,footprint,boardCost,r*1.5/17);stabilizeOffsets(motion.offsetHistory||(motion.offsetHistory={}),items,t,allow,footprint,v=>occupiedPenetration(v,footprint(v),view.data,level.w,level.h,x,y,k,r*.24*v.mobility),90*r/17,[n,k,x,y].join(':'));items.sort((a,b)=>a.y-b.y||a.serial-b.serial);for(const v of items)drawAnt(v.p,t,k,n,r,g,v);
 }
 // Route a representative ant through accessible cells to the common entrance.
 function routeTo(board,p,slot,ready,earliest){
