@@ -14,6 +14,8 @@ source=source.replace("'./core.js'",JSON.stringify(new URL('../dist/core.js',imp
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));const previous=self.onmessage;self.onmessage=current;
 function call(handler,kind,args){handler({data:{id:1,kind,args}});return response.error?{error:response.error}:response.result;}
 function lab(c){const f=x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;},r=f(c>>16),g=f(c>>8&255),b=f(c&255),l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);return [.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s];}
+const app=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8'),ink=Function(app.slice(app.indexOf('function boxInk('),app.indexOf('\nfunction box(',app.indexOf('function boxInk(')))+';return boxInk')();
+const linear=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4,lum=c=>.2126*linear(c>>16)+.7152*linear(c>>8&255)+.0722*linear(c&255);
 const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i])),chroma=v=>Math.hypot(v[1],v[2]);
 function params(i,n=artSizes[i],palette='simple',mode='game'){
  let data;const c={dataset:{},getContext:()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData:x=>data=x.data})};paint(c,i);
@@ -32,6 +34,7 @@ function compare(a,label){
  for(let i=0;i<o.length;i++){
   assert(chroma(v[i])+1e-4>=chroma(o[i]),label);assert(Math.abs(v[i][0]-o[i][0])<=.050001,label);
   for(const k of [16,8,0]){const x=q.palette[i]>>k&255,b=old.palette[i]>>k&255;assert(x>=Math.min(16,b)&&x<=Math.max(250,b),label);}
+  const L=lum(q.palette[i]),I=ink(q.palette[i])==='#fff'?1:linear(5);assert((Math.max(L,I)+.05)/(Math.min(L,I)+.05)>=4.5,label+' count contrast');
   for(let j=0;j<i;j++){const d=distance(o[i],o[j]);assert(distance(v[i],v[j])+1e-7>=Math.max(Math.min(d,floor),d*.9),label+' color separation');}
   oldC+=chroma(o[i])*counts[i];newC+=chroma(v[i])*counts[i];if(warm(o[i]))oldWarm+=counts[i];if(warm(v[i]))newWarm+=counts[i];
  }

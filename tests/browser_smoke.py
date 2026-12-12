@@ -53,6 +53,10 @@ with tempfile.TemporaryDirectory() as td:
             page.screenshot(path=str(output/'new-packet-gallery.png'),full_page=True)
             choose_first()
             page.wait_for_timeout(250)
+            # Check actual rendered box ink, not merely the palette formula.
+            contrast=page.locator('#queues .box').evaluate_all("""els=>els.map(e=>{const s=getComputedStyle(e),lum=c=>{const [r,g,b]=c.match(/\\d+/g).slice(0,3).map(Number).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b},a=lum(s.color),b=lum(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)})""")
+            assert contrast and min(contrast)>=4.5,contrast
+            print('PASS: actual box count ink contrast',min(contrast),flush=True)
             # Freeze a real in-flight level, persist exact pending deliveries, reload offline.
             page.locator('#settings').click()
             page.locator('#ant-speed').fill('0.35')
