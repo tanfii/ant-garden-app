@@ -13,7 +13,7 @@ if(!source)throw Error('0.1.36 baseline missing');
 source=source.replace("'./core.js'",JSON.stringify(new URL('../dist/core.js',import.meta.url).href));
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));const previous=self.onmessage;self.onmessage=current;
 function call(handler,kind,args){handler({data:{id:1,kind,args}});return response.error?{error:response.error}:response.result;}
-function lab(c){const f=x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;},r=f(c>>16),g=f(c>>8&255),b=f(c&255),l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.6299787005*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);return [.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s];}
+function lab(c){const f=x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;},r=f(c>>16),g=f(c>>8&255),b=f(c&255),l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);return [.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s];}
 const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i])),chroma=v=>Math.hypot(v[1],v[2]);
 function params(i,n=artSizes[i],palette='simple',mode='game'){
  let data;const c={dataset:{},getContext:()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData:x=>data=x.data})};paint(c,i);
