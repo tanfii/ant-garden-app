@@ -1,5 +1,5 @@
-Ant Garden 0.1.35
-Source: b3e0f9a00781a684beb3bf2babcd478a39ab9881
-Browser-tested: fdcb18a7e54a0df19fb8fac2e2c62ec6b8eb95c2
-Acceptance run: 48894297145 (43 Node tests passed; Chromium real moves, victory, offline restore and next passed).
-Constant travel speed by phase, fair source scheduling. All 24 application blobs verified; engine/art/UI unchanged except version. 12 standard art tests: 463/1094 artificially slowed -> 0; worst source gap 8448 -> 5490 ms; combined simulated duration +4.0%. 19 illustrated diagnostic cases sampled contact frames 778 -> 729; some individual cases worsen; six open controls 0 -> 0. Physical iPhone untested. Existing in-flight saved trajectories retain timestamps.
+Ant Garden 0.1.36
+Source: 23a6602c208977963781e48342e243e39317df1e
+Browser-tested: 30bef5b490993dd3ebe589548e39824f8c4074d7
+Acceptance run: 48966680142 (45 Node tests passed; Chromium real moves, victory, offline restore and next passed).
+Adaptive visual clearance from occupied cubes, fading at fixed anchors. All 24 application blobs verified; engine, art, timing, motion scheduler unchanged. Numerical renderer diagnostic at 390 CSS px DPR 2, 19 art cases: near-board walking agent-frames 124121 -> 35112 (-71.7%); body/cargo penetration samples 102486 -> 18481 (-82.0%), all 19 improved; inter-ant contact frames 729 -> 645 (7 individual cases worsen); six open controls 0 -> 0. Geometry approximation, not guarantee of all sprite edges clearing in narrow corridors. Physical iPhone untested.
