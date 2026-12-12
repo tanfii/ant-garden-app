@@ -167,7 +167,63 @@ function finalSeparation(q){
  for(let i=0;i<board.length;i++)if(board[i]>=0){if(!preserve)board[i]=remap[board[i]];pixels[i]=colors[board[i]];}
  return {...q,board,pixels,palette:colors};
 }
-function balancedQuantize(...args){const prepared=preparePicture(...args),q=args[7]&&!args[8]?prepared:finalSeparation(prepared);if(args[7]&&dominant(q)>.5)throw Error('Для этой картины нужно больше различимых цветов. Выбери другую палитру.');return q;}
+// The grade is applied only after color grouping and ordinary-vision separation.
+// It changes RGB values, never identities, counts, geometry, or certificates.
+// Natural/soft/contrast/poster are intentional alternative rendering styles.
+function vividGamePalette(q){
+ if(q.styleSettings.mode!=='game')return q;
+ const metric=c=>lab(c>>16,c>>8&255,c&255),old=q.palette.map(metric),labs=old.map(v=>v.slice()),palette=q.palette.slice();
+ const min=q.styleSettings.palette==='few'?.12:q.styleSettings.palette==='simple'?.12:.105;
+ const targets=old.map(([L,a,b])=>{
+  const C=Math.hypot(a,b),h=Math.atan2(b,a),warm=h>.28&&h<1.78;
+  if(C<.018||L>.87&&C<.085)return [L,a,b];
+  const lift=L<.38?.025:.022;
+  const chroma=Math.max(C,Math.min(.235,C*(warm?1.50:1.32)+(warm?.025:.014)*Math.min(1,C/.065)));
+  const hue=warm?h+(h<1.30?-.07:.035):h;
+  return [Math.min(.96,L+lift),chroma*Math.cos(hue),chroma*Math.sin(hue)];
+ });
+ const valid=(v,i,other)=>{
+  for(let j=0;j<other.length;j++){if(j===i)continue;
+   const d0=dist(old[i],old[j]);
+   if(dist(v,other[j])+1e-10<Math.max(Math.min(d0,min*min),d0*.81))return false;
+   const dl=old[i][0]-old[j][0];
+   if(Math.abs(dl)>.055&&Math.sign(dl)*(v[0]-other[j][0])<Math.abs(dl)*.82)return false;
+  }
+  return true;
+ };
+ function candidate(i,amount){
+  const a=old[i],t=targets[i],original=q.palette[i];
+  if(!amount||dist(a,t)<1e-15)return {rgb:original,v:a,error:dist(a,t)};
+  const goal=a.map((x,j)=>x+(t[j]-x)*amount);
+  let rgb=rgbFromLab(goal),v=metric(rgb);
+  // Compress only out-of-gamut colors. Keep RGB headroom rather than
+  // clipping into neon primaries; never dull an existing saturated color.
+  const allowed=rgb=>[16,8,0].every(k=>{const x=rgb>>k&255,o=original>>k&255;return x>=Math.min(16,o)&&x<=Math.max(250,o);});
+  if(!allowed(rgb)){
+   const h=Math.atan2(goal[2],goal[1]),C=Math.hypot(goal[1],goal[2]);let lo=0,hi=C,best=null;
+   for(let j=0;j<10;j++){const c=(lo+hi)/2,r=rgbFromLab([goal[0],Math.cos(h)*c,Math.sin(h)*c]);if(allowed(r)){lo=c;best=r;}else hi=c;}
+   if(best===null)return null;rgb=best;v=metric(rgb);
+  }
+  if(Math.hypot(v[1],v[2])+1e-4<Math.hypot(a[1],a[2])||Math.abs(v[0]-a[0])>.05)return null;
+  return {rgb,v,error:dist(v,t)};
+ }
+ const weights=q.palette.map(()=>0);for(const i of q.board)if(i>=0)weights[i]++;
+ const amounts=[1,.85,.7,.55,.4,.25,.12,0];
+ // Reuse the same bounded candidate table for the common grade and the
+ // local corrections; all work is performed once in the picture worker.
+ const table=old.map((a,i)=>amounts.map(n=>candidate(i,n))),options=table.map(row=>row.filter(Boolean).sort((a,b)=>a.error-b.error));
+ for(let step=0;step<amounts.length-1;step++){
+  const cand=table.map(row=>row[step]||row.at(-1)),v=cand.map(c=>c.v);
+  if(new Set(cand.map(c=>c.rgb)).size===cand.length&&v.every((x,i)=>valid(x,i,v))){for(let i=0;i<v.length;i++){palette[i]=cand[i].rgb;labs[i]=v[i];}break;}
+ }
+ const order=Array.from(weights.keys()).sort((a,b)=>weights[b]-weights[a]||a-b);
+ for(let pass=0;pass<3;pass++)for(const i of order){
+  for(const c of options[i]){if(c.error+1e-12>=dist(labs[i],targets[i]))break;if(palette.some((rgb,j)=>j!==i&&rgb===c.rgb)||!valid(c.v,i,labs))continue;palette[i]=c.rgb;labs[i]=c.v;break;}
+ }
+ const pixels=q.pixels.slice();for(let i=0;i<q.board.length;i++)if(q.board[i]>=0)pixels[i]=palette[q.board[i]];
+ return {...q,palette,pixels};
+}
+function balancedQuantize(...args){const prepared=preparePicture(...args),q=args[7]&&!args[8]?prepared:finalSeparation(prepared);if(args[7]&&dominant(q)>.5)throw Error('Для этой картины нужно больше различимых цветов. Выбери другую палитру.');return vividGamePalette(q);}
 function queueQuality(l){let repeats=0,long=0;for(const q of l.queues){let run=0,last=-1;for(const b of q){run=b.color===last?run+1:1;last=b.color;if(run>1)repeats++;if(run>2)long++;}}return {long,repeats};}
 // A strategic label is earned by a witnessed, legal losing sequence, not a heuristic score.
 function losingSequence(l){const r=rng(l.seed^0x7f4a7c15);for(let policy=0;policy<5;policy++){const s=state(l),path=[];for(let i=0;i<Math.min(60,l.solution.length);i++){const choices=legal(s);if(!choices.length)break;let col=choices[0];if(policy===1)col=choices[choices.length-1];else if(policy===2)col=choices[Math.floor(r()*choices.length)];else if(policy===3)col=choices.reduce((a,b)=>s.queues[a][0].n>=s.queues[b][0].n?a:b);else if(policy===4){let best=Infinity;for(const c of choices){const t=clone(s),removed=move(t,c).length,v=removed-t.active.length*100;if(v<best){best=v;col=c;}}}move(s,col);path.push(col);}if(!won(s)&&!legal(s).length&&s.left>0)return path;}return null;}
