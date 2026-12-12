@@ -1,5 +1,5 @@
-Ant Garden 0.1.36
-Source: 23a6602c208977963781e48342e243e39317df1e
-Browser-tested: 30bef5b490993dd3ebe589548e39824f8c4074d7
-Acceptance run: 48966680142 (45 Node tests passed; Chromium real moves, victory, offline restore and next passed).
-Adaptive visual clearance from occupied cubes, fading at fixed anchors. All 24 application blobs verified; engine, art, timing, motion scheduler unchanged. Numerical renderer diagnostic at 390 CSS px DPR 2, 19 art cases: near-board walking agent-frames 124121 -> 35112 (-71.7%); body/cargo penetration samples 102486 -> 18481 (-82.0%), all 19 improved; inter-ant contact frames 729 -> 645 (7 individual cases worsen); six open controls 0 -> 0. Geometry approximation, not guarantee of all sprite edges clearing in narrow corridors. Physical iPhone untested.
+Ant Garden 0.1.37
+Source: 28e67cf393239300d021294ab0b1197d88cd789a
+Browser-tested: 2743d32b289b6ec58b23bb3d38e5c71a87c4f0fa
+Acceptance run: 49035697325 (45 engine/render/lifecycle tests + 6 palette tests passed; Chromium moves, contrast, victory, offline restore and next passed).
+Vivid default game palette and cool UI colors; old saved palettes unchanged, alternative styles unchanged. All 741 default gallery previews changed RGB with identical board identities, counts and topology; average cell-weighted OKLab chroma +16.93%, muted warm share 5.78% -> 3.07%; 128 additional art/palette combinations +19.0% chroma. Existing color-separation floors guarded. All 24 production files verified. Engine, art sources, routes and motion scheduler unchanged; app.js changes only count ink. Prior and new generation certificates and save restore equal in tested cases. Screenshots visually reviewed; aesthetic preference and physical iPhone not independently certified.
